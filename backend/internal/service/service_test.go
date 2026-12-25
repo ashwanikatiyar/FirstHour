@@ -172,3 +172,53 @@ func TestSearcherWhoHangsUpIsNotSentAgain(t *testing.T) {
 		}
 	})
 }
+
+func TestAnEmptyPlaceWithdrawsTheReport(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		f := setUp(t)
+		order := f.ordered(f.scored(domain.VerdictCheck))[0]
+		sightings := service.NewSightingService(slog.New(slog.NewTextHandler(io.Discard, nil)), f.store, f.bus, domain.ScoringRules{})
+		empty := event.Event{SearchID: "srch_1", Payload: event.PlaceEmpty{CallID: order.CallID, Redirect: order}}
+		f.must(sightings.Handle(t.Context(), empty))
+		f.must(sightings.Handle(t.Context(), empty)) // said twice
+		synctest.Wait()
+
+		withdrawn := 0
+		for len(f.events) > 0 || withdrawn == 0 {
+			if e := <-f.events; e.Payload.EventType() == event.TypeSightingNotFound {
+				withdrawn++
+			}
+			synctest.Wait()
+		}
+		usable, err := f.store.UsableSightings(t.Context(), "srch_1")
+		f.must(err)
+		wrong, err := f.store.NotFound(t.Context(), "srch_1", "reporter")
+		f.must(err)
+		if withdrawn != 1 || len(usable) != 0 || wrong != 1 {
+			t.Errorf("withdrawn %d times, %d still usable, %d counted against the caller; want 1, 0, 1", withdrawn, len(usable), wrong)
+		}
+	})
+}
+
+func TestTheWitnessIsThankedOnceSomebodyIsFound(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		f := setUp(t)
+		f.must(f.store.RemoveSearcher(t.Context(), "reporter")) // this witness is not searching
+		order := f.ordered(f.scored(domain.VerdictCheck))[0]
+		found := f.sighting
+		found.ID, found.CallID = "sight_2", order.CallID
+		orders := f.ordered(event.SightingScored{Sighting: found, Assessment: domain.Assessment{Verdict: domain.VerdictConfirmed}})
+		thanked := 0
+		for _, o := range orders {
+			if o.Thanks {
+				thanked++
+				if o.CallID != "reporter" {
+					t.Errorf("%s was thanked, want the witness", o.CallID)
+				}
+			}
+		}
+		if thanked != 1 || len(orders) != 3 { // the two other searchers are told as well
+			t.Errorf("%d thanks in %d orders, want 1 in 3", thanked, len(orders))
+		}
+	})
+}

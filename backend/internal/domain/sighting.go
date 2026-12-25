@@ -28,6 +28,7 @@ type Verdict string
 // Possible verdicts, from least to most trusted.
 const (
 	VerdictRejected  Verdict = "rejected"  // cannot be true
+	VerdictNotFound  Verdict = "not_found" // a searcher looked and nobody was there
 	VerdictStored    Verdict = "stored"    // kept, but moves nobody
 	VerdictCheck     Verdict = "check"     // one searcher goes to look
 	VerdictConfirmed Verdict = "confirmed" // every searcher is told
@@ -78,5 +79,6 @@ const (
 	ReasonCallerUnsure       ReasonCode = "caller_unsure"
 	ReasonInFuture           ReasonCode = "time_in_future"
 	ReasonInvalidPoint       ReasonCode = "invalid_place"
+	ReasonNotFoundBefore     ReasonCode = "earlier_report_not_found"
 	ReasonOlderThanLastKnown ReasonCode = "older_than_last_known"
 )

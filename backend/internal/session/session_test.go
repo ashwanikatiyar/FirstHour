@@ -44,6 +44,9 @@ func (understander) Understand(ctx context.Context, turn session.Turn) (session.
 	if strings.HasPrefix(turn.Text, "saw him") {
 		return session.Understanding{Reply: "thanks", Sighting: &session.Facts{Place: "bench"}}, nil
 	}
+	if turn.Text == "nobody here" {
+		return session.Understanding{Reply: "okay", NobodyThere: true}, nil
+	}
 	if turn.Text == "silent" {
 		return session.Understanding{}, nil
 	}
@@ -496,5 +499,34 @@ func TestLongCallEndsWithoutCuttingTheCallerOff(t *testing.T) {
 		if undelivered, ok := last[0].(event.RedirectUndelivered); !ok || undelivered.Redirect.Place != "gate" {
 			t.Errorf("the waiting redirect was lost: %+v", last)
 		}
+	})
+}
+
+func TestOnlySomebodyWhoWasSentCanFindAPlaceEmpty(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		c := afterOpening(t)
+		tell := func(text string) int {
+			c.notify(session.CallerFinishedTurn{Text: text})
+			time.Sleep(thinkTime)
+			synctest.Wait() // until the reply has been worked out
+			c.notify(session.AgentStartedSpeaking{}, session.AgentFinishedSpeaking{})
+			empty := 0
+			for _, p := range c.payloads() {
+				if _, ok := p.(event.PlaceEmpty); ok {
+					empty++
+				}
+			}
+			return empty
+		}
+		if tell("nobody here") != 0 {
+			t.Error("a caller who was never sent anywhere found a place empty")
+		}
+		c.redirect("gate", false)
+		c.notify(session.AgentStartedSpeaking{}, session.AgentFinishedSpeaking{})
+		c.payloads()
+		if first, second := tell("nobody here"), tell("nobody here"); first != 1 || second != 0 {
+			t.Errorf("reported %d and then %d times, want once", first, second)
+		}
+		c.hangUp()
 	})
 }

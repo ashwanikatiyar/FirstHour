@@ -15,6 +15,8 @@ import (
 type Answer struct {
 	Reply    string
 	Sighting *Report
+	// NobodyThere means they found nobody where they were sent.
+	NobodyThere bool
 }
 
 // Report is a sighting the way a script describes it.
@@ -58,7 +60,7 @@ func (u *Understander) Understand(ctx context.Context, turn session.Turn) (sessi
 	u.mu.Lock()
 	answer := u.answers[turn.Text]
 	u.mu.Unlock()
-	understanding := session.Understanding{Reply: answer.Reply}
+	understanding := session.Understanding{Reply: answer.Reply, NobodyThere: answer.NobodyThere}
 	if report := answer.Sighting; report != nil {
 		understanding.Sighting = &session.Facts{
 			Place: report.Place, Point: report.Point, SeenAt: turn.HeardAt.Add(-report.Ago),

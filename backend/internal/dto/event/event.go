@@ -87,6 +87,20 @@ type (
 		Assessment *Score    `json:"assessment,omitempty"`
 	}
 
+	// PlaceEmpty says that a searcher found nobody.
+	PlaceEmpty struct {
+		CallID string `json:"call_id"`
+		Place  Place  `json:"place"`
+	}
+
+	// NotFound withdraws a sighting. By is the call of the searcher who looked.
+	NotFound struct {
+		ID     string `json:"id"`
+		CallID string `json:"call_id"`
+		By     string `json:"by"`
+		Place  Place  `json:"place"`
+	}
+
 	// Score explains how far a sighting is trusted.
 	Score struct {
 		Score   int      `json:"score"`
@@ -107,6 +121,8 @@ type (
 		CallID     string `json:"call_id"`
 		Place      Place  `json:"place"`
 		Confirmed  bool   `json:"confirmed"`
+		// Thanks is true when this only tells a witness that they were right.
+		Thanks bool `json:"thanks,omitempty"`
 		// WaitedMS is how long the redirect waited before it was spoken.
 		WaitedMS int64 `json:"waited_ms,omitempty"`
 		// Reason says why the searcher did not hear it.

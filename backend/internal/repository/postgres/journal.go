@@ -59,6 +59,8 @@ func apply(ctx context.Context, tx *sql.Tx, e event.Event) error {
 		_, err = tx.ExecContext(ctx, `UPDATE calls SET ended_at = $2 WHERE id = $1 AND ended_at IS NULL`, string(p.CallID), e.OccurredAt)
 	case event.SightingScored:
 		err = saveSighting(ctx, tx, p)
+	case event.SightingNotFound:
+		_, err = tx.ExecContext(ctx, `UPDATE sightings SET verdict = $2 WHERE id = $1`, string(p.Sighting.ID), string(domain.VerdictNotFound))
 	}
 	if err != nil {
 		return fmt.Errorf("apply %s: %w", e.Payload.EventType(), err)

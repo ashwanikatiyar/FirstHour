@@ -15,9 +15,14 @@ import (
 // SightingStore is what the sighting service needs to remember.
 type SightingStore interface {
 	Search(ctx context.Context, id domain.SearchID) (domain.Search, error)
-	// UsableSightings returns every sighting of a search that was not rejected.
+	// UsableSightings returns every sighting of a search that may still be true.
 	UsableSightings(ctx context.Context, id domain.SearchID) ([]domain.Sighting, error)
 	SaveSighting(ctx context.Context, sighting domain.Sighting, assessment domain.Assessment) error
+	// NotFound counts the reports of one caller where nobody was found.
+	NotFound(ctx context.Context, search domain.SearchID, by domain.CallID) (int, error)
+	// MarkNotFound withdraws a sighting that one searcher was sent to check. It
+	// returns false for any other, such as one that has been confirmed since.
+	MarkNotFound(ctx context.Context, id domain.SightingID) (domain.Sighting, bool, error)
 	SetLastTrusted(ctx context.Context, id domain.SearchID, observation domain.Observation) error
 }
 
@@ -34,30 +39,50 @@ func NewSightingService(log *slog.Logger, store SightingStore, events event.Publ
 	return &SightingService{log: log, store: store, events: events, rules: rules}
 }
 
-// Handle scores a reported sighting and announces the result.
+// Handle scores reported sightings and withdraws those that lead nowhere.
 func (s *SightingService) Handle(ctx context.Context, e event.Event) error {
-	reported, ok := e.Payload.(event.SightingReported)
-	if !ok {
+	switch payload := e.Payload.(type) {
+	case event.SightingReported:
+		return s.score(ctx, payload.Sighting)
+	case event.PlaceEmpty:
+		return s.withdraw(ctx, payload)
+	}
+	return nil
+}
+
+func (s *SightingService) withdraw(ctx context.Context, empty event.PlaceEmpty) error {
+	sighting, withdrawn, err := s.store.MarkNotFound(ctx, empty.Redirect.SightingID)
+	if err != nil {
+		return fmt.Errorf("withdraw sighting: %w", err)
+	}
+	if !withdrawn {
 		return nil
 	}
-	sighting := reported.Sighting
+	return s.events.Publish(ctx, sighting.SearchID, event.SightingNotFound{Sighting: sighting, By: empty.CallID})
+}
 
-	search, err := s.store.Search(ctx, e.SearchID)
+func (s *SightingService) score(ctx context.Context, sighting domain.Sighting) error {
+	search, err := s.store.Search(ctx, sighting.SearchID)
 	if err != nil {
 		return fmt.Errorf("load search: %w", err)
 	}
-	earlier, err := s.store.UsableSightings(ctx, e.SearchID)
+	earlier, err := s.store.UsableSightings(ctx, sighting.SearchID)
 	if err != nil {
 		return fmt.Errorf("load sightings: %w", err)
 	}
 
-	assessment := s.rules.Assess(sighting, search.LastTrusted, earlier, time.Now())
+	notFound, err := s.store.NotFound(ctx, sighting.SearchID, sighting.CallID)
+	if err != nil {
+		return fmt.Errorf("count reports that led nowhere: %w", err)
+	}
+
+	assessment := s.rules.Assess(sighting, search.LastTrusted, earlier, notFound, time.Now())
 	if err := s.store.SaveSighting(ctx, sighting, assessment); err != nil {
 		return fmt.Errorf("save sighting: %w", err)
 	}
 	if assessment.Verdict == domain.VerdictConfirmed {
 		seen := domain.Observation{Point: sighting.Point, Place: sighting.Place, At: sighting.SeenAt}
-		if err := s.store.SetLastTrusted(ctx, e.SearchID, seen); err != nil {
+		if err := s.store.SetLastTrusted(ctx, sighting.SearchID, seen); err != nil {
 			return fmt.Errorf("update last trusted place: %w", err)
 		}
 	}
@@ -66,5 +91,5 @@ func (s *SightingService) Handle(ctx context.Context, e event.Event) error {
 		slog.Int("score", assessment.Score),
 		slog.String("verdict", string(assessment.Verdict)),
 	)
-	return s.events.Publish(ctx, e.SearchID, event.SightingScored{Sighting: sighting, Assessment: assessment})
+	return s.events.Publish(ctx, sighting.SearchID, event.SightingScored{Sighting: sighting, Assessment: assessment})
 }

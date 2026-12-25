@@ -208,17 +208,58 @@ func (s *Store) Sighting(_ context.Context, id domain.SightingID) (domain.Sighti
 	return domain.Sighting{}, apperror.New(apperror.CodeNotFound, "This sighting does not exist.")
 }
 
-// UsableSightings returns every sighting of a search that was not rejected.
+// UsableSightings returns every sighting of a search that may still be true.
 func (s *Store) UsableSightings(_ context.Context, id domain.SearchID) ([]domain.Sighting, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	var usable []domain.Sighting
 	for _, saved := range s.sightings {
-		if saved.sighting.SearchID == id && saved.verdict != domain.VerdictRejected {
+		if saved.sighting.SearchID == id && saved.verdict != domain.VerdictRejected && saved.verdict != domain.VerdictNotFound {
 			usable = append(usable, saved.sighting)
 		}
 	}
 	return usable, nil
+}
+
+// NotFound counts the reports of one caller where nobody was found.
+func (s *Store) NotFound(_ context.Context, search domain.SearchID, by domain.CallID) (int, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	count := 0
+	for _, saved := range s.sightings {
+		if saved.sighting.SearchID == search && saved.sighting.CallID == by && saved.verdict == domain.VerdictNotFound {
+			count++
+		}
+	}
+	return count, nil
+}
+
+// MarkNotFound withdraws a sighting that one searcher was sent to check.
+func (s *Store) MarkNotFound(_ context.Context, id domain.SightingID) (domain.Sighting, bool, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for i, saved := range s.sightings {
+		if saved.sighting.ID == id && saved.verdict == domain.VerdictCheck {
+			s.sightings[i].verdict = domain.VerdictNotFound
+			return saved.sighting, true, nil
+		}
+	}
+	return domain.Sighting{}, false, nil
+}
+
+// LeadsFollowed returns the sightings that this caller was sent to check.
+func (s *Store) LeadsFollowed(_ context.Context, by domain.CallID) ([]domain.Sighting, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	var leads []domain.Sighting
+	for _, redirect := range s.redirects {
+		for _, saved := range s.sightings {
+			if redirect.CallID == by && saved.sighting.ID == redirect.SightingID {
+				leads = append(leads, saved.sighting)
+			}
+		}
+	}
+	return leads, nil
 }
 
 // SaveRedirect records an order to a searcher.

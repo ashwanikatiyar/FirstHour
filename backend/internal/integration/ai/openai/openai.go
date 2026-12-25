@@ -138,6 +138,8 @@ func check(reading ai.Reading, turn session.Turn) session.Understanding {
 	if place, known := landmark(turn.Search, reading.CallerPlace); known && reading.OffersToLook {
 		understanding.Offer = &session.Offer{Place: place.Name, Point: place.Point}
 	}
+	// Only somebody who was sent somewhere can say that it is empty.
+	understanding.NobodyThere = reading.NobodyThere && turn.Redirect != nil && understanding.Sighting == nil
 	return understanding
 }
 

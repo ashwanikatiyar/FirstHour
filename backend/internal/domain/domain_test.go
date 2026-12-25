@@ -94,7 +94,7 @@ func TestAssessVerdicts(t *testing.T) {
 			if tt.change != nil {
 				tt.change(&sighting)
 			}
-			got := rules.Assess(sighting, last, tt.earlier, now)
+			got := rules.Assess(sighting, last, tt.earlier, 0, now)
 			if got.Verdict != tt.want {
 				t.Errorf("verdict = %s (score %d, %v), want %s", got.Verdict, got.Score, got.Reasons, tt.want)
 			}
@@ -109,7 +109,7 @@ func TestOneCallerCannotConfirmAlone(t *testing.T) {
 	var earlier []domain.Sighting
 	for range 5 {
 		sighting := strongSighting()
-		if got := rules.Assess(sighting, last, earlier, now); got.Verdict == domain.VerdictConfirmed {
+		if got := rules.Assess(sighting, last, earlier, 0, now); got.Verdict == domain.VerdictConfirmed {
 			t.Fatal("a caller repeating the same report confirmed it")
 		}
 		earlier = append(earlier, sighting)
@@ -127,7 +127,7 @@ func TestCorroborationNeedsTheSamePlaceAndTime(t *testing.T) {
 			other := strongSighting()
 			other.CallID = "call_other"
 			change(&other)
-			if got := rules.Assess(strongSighting(), last, []domain.Sighting{other}, now); got.Verdict != domain.VerdictCheck {
+			if got := rules.Assess(strongSighting(), last, []domain.Sighting{other}, 0, now); got.Verdict != domain.VerdictCheck {
 				t.Errorf("verdict = %s, want check", got.Verdict)
 			}
 		})
@@ -150,5 +150,17 @@ func TestNearestSortsAndExcludes(t *testing.T) {
 		if got[i].CallID != want[i] {
 			t.Errorf("position %d = %s, want %s", i, got[i].CallID, want[i])
 		}
+	}
+}
+
+func TestACallerWhoWasWrongCannotSendAnyoneAlone(t *testing.T) {
+	alone := rules.Assess(strongSighting(), last, nil, 1, now)
+	if alone.Verdict != domain.VerdictStored {
+		t.Errorf("alone: %+v, want stored", alone)
+	}
+	other := strongSighting()
+	other.ID, other.CallID = "sight_other", "call_other"
+	if backed := rules.Assess(strongSighting(), last, []domain.Sighting{other}, 1, now); backed.Verdict != domain.VerdictCheck {
+		t.Errorf("with a second caller: %+v, want check", backed)
 	}
 }

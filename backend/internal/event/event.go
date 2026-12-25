@@ -23,6 +23,8 @@ const (
 	TypeCallEnded           Type = constants.EventCallEnded
 	TypeSearcherAvailable   Type = constants.EventSearcherAvailable
 	TypeSightingReported    Type = constants.EventSightingReported
+	TypePlaceEmpty          Type = constants.EventPlaceEmpty
+	TypeSightingNotFound    Type = constants.EventSightingNotFound
 	TypeSightingScored      Type = constants.EventSightingScored
 	TypeRedirectOrdered     Type = constants.EventRedirectOrdered
 	TypeRedirectSpoken      Type = constants.EventRedirectSpoken
@@ -135,6 +137,18 @@ type (
 		Assessment domain.Assessment
 	}
 
+	// PlaceEmpty means a searcher went where they were sent and found nobody.
+	PlaceEmpty struct {
+		CallID   domain.CallID
+		Redirect domain.Redirect
+	}
+
+	// SightingNotFound means a report no longer counts, because of that.
+	SightingNotFound struct {
+		Sighting domain.Sighting
+		By       domain.CallID
+	}
+
 	// RedirectOrdered means a searcher should be told to go somewhere.
 	RedirectOrdered struct{ Redirect domain.Redirect }
 
@@ -164,6 +178,8 @@ func (CallEnded) EventType() Type           { return TypeCallEnded }
 func (SearcherAvailable) EventType() Type   { return TypeSearcherAvailable }
 func (SightingReported) EventType() Type    { return TypeSightingReported }
 func (SightingScored) EventType() Type      { return TypeSightingScored }
+func (PlaceEmpty) EventType() Type          { return TypePlaceEmpty }
+func (SightingNotFound) EventType() Type    { return TypeSightingNotFound }
 func (RedirectOrdered) EventType() Type     { return TypeRedirectOrdered }
 func (RedirectSpoken) EventType() Type      { return TypeRedirectSpoken }
 func (RedirectUndelivered) EventType() Type { return TypeRedirectUndelivered }

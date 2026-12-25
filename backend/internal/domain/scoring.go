@@ -15,6 +15,8 @@ const (
 	pointsCorroborated      = 25
 	pointsCallerSure        = 10
 	pointsCallerUnsure      = -15
+	// Enough that a caller who was wrong before cannot send anyone alone.
+	pointsNotFoundBefore = -45
 
 	minScore = 0
 	maxScore = 100
@@ -34,12 +36,13 @@ type ScoringRules struct {
 }
 
 // Assess scores a sighting with plain arithmetic, so anyone can see why it was
-// trusted. Earlier holds the other sightings of the same search that were not
-// rejected.
+// trusted. Earlier holds the other sightings of the same search that may still
+// be true, and notFound counts this caller's reports where a searcher looked and
+// found nobody.
 //
 // Two rules sit above the arithmetic. A sighting that cannot be true is always
 // rejected, and a sighting is confirmed only if a second caller agrees.
-func (r ScoringRules) Assess(s Sighting, last Observation, earlier []Sighting, now time.Time) Assessment {
+func (r ScoringRules) Assess(s Sighting, last Observation, earlier []Sighting, notFound int, now time.Time) Assessment {
 	if s.Point.Validate() != nil {
 		return rejected(ReasonInvalidPoint)
 	}
@@ -78,6 +81,9 @@ func (r ScoringRules) Assess(s Sighting, last Observation, earlier []Sighting, n
 	case CertaintyUnsure:
 		tally.add(ReasonCallerUnsure, pointsCallerUnsure)
 	case CertaintyUnknown:
+	}
+	if notFound > 0 {
+		tally.add(ReasonNotFoundBefore, pointsNotFoundBefore)
 	}
 	corroborated := r.corroborated(s, earlier)
 	if corroborated {

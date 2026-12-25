@@ -53,6 +53,9 @@ type Understanding struct {
 	Reply    string
 	Sighting *Facts
 	Offer    *Offer
+	// NobodyThere is true if a searcher says the person is not where they were
+	// sent.
+	NobodyThere bool
 }
 
 // Offer means the caller will go and look, and says where they are.

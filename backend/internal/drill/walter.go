@@ -27,6 +27,16 @@ const (
 
 var home = domain.Point{Latitude: 39.0300, Longitude: -94.5800}
 
+// Where each place is, far enough apart that they stay readable on a map.
+var (
+	BakeryAt  = Offset(520, -200)
+	ParkAt    = Offset(700, 150)
+	LibraryAt = Offset(330, 400)
+	StationAt = Offset(-600, -300)
+	SchoolAt  = Offset(120, -600)
+	ChurchAt  = Offset(-300, 450)
+)
+
 // Offset returns the point this far north and east of the drill's home.
 func Offset(northMeters, eastMeters float64) domain.Point {
 	return domain.Point{
@@ -42,12 +52,12 @@ func Walter(now time.Time) domain.Search {
 		LastTrusted: domain.Observation{Point: home, Place: "his home", At: now.Add(-missingFor)},
 		Landmarks: []domain.Landmark{
 			{ID: Home, Name: "Walter's home", Point: home},
-			{ID: Bakery, Name: "the bakery", Point: Offset(450, 60)},
-			{ID: Park, Name: "the park gate", Point: Offset(700, 150)},
-			{ID: Library, Name: "the library", Point: Offset(450, 200)},
-			{ID: Station, Name: "the train station", Point: Offset(-600, -300)},
-			{ID: School, Name: "the school", Point: Offset(200, -550)},
-			{ID: Church, Name: "the church", Point: Offset(-250, 420)},
+			{ID: Bakery, Name: "the bakery", Point: BakeryAt},
+			{ID: Park, Name: "the park gate", Point: ParkAt},
+			{ID: Library, Name: "the library", Point: LibraryAt},
+			{ID: Station, Name: "the train station", Point: StationAt},
+			{ID: School, Name: "the school", Point: SchoolAt},
+			{ID: Church, Name: "the church", Point: ChurchAt},
 		},
 		IsDrill:   true,
 		StartedAt: now,

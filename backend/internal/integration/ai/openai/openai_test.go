@@ -103,6 +103,24 @@ func TestUnderstandDoesNotTrustTheModel(t *testing.T) {
 	}
 }
 
+func TestNobodyThereCountsOnlyAfterARedirect(t *testing.T) {
+	empty := func(r *ai.Reading) { r.SawPerson, r.NobodyThere = false, true }
+	for name, test := range map[string]struct {
+		redirect *domain.Redirect
+		change   func(*ai.Reading)
+		want     bool
+	}{
+		"was sent":         {&domain.Redirect{Place: "the park gate"}, empty, true},
+		"never sent":       {nil, empty, false},
+		"but saw somebody": {&domain.Redirect{Place: "the park gate"}, func(r *ai.Reading) { r.NobodyThere = true }, false},
+	} {
+		got, _, err := understand(t, reading(test.change), session.Turn{Text: "nobody", Redirect: test.redirect})
+		if err != nil || got.NobodyThere != test.want {
+			t.Errorf("%s: nobody there = %v, %v; want %v", name, got.NobodyThere, err, test.want)
+		}
+	}
+}
+
 func TestRepliesAreSafeToSpeak(t *testing.T) {
 	long := strings.Repeat("This is a sentence. ", 40)
 	for reply, want := range map[string]string{

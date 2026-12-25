@@ -85,8 +85,8 @@ func TestMigrationsRunOnceEvenIfStartedTogether(t *testing.T) {
 		})
 	}
 	group.Wait()
-	if applied.Load() != 2 {
-		t.Errorf("%d migrations were applied, want 2", applied.Load())
+	if applied.Load() != 3 {
+		t.Errorf("%d migrations were applied, want 3", applied.Load())
 	}
 
 	broken := fstest.MapFS{"9001_good.sql": {Data: []byte("CREATE TABLE extra (id int)")}, "9002_bad.sql": {Data: []byte("CREATE nonsense")}}
@@ -164,6 +164,8 @@ func TestTheRecordHoldsAWholeSearch(t *testing.T) {
 		event.RedirectOrdered{Redirect: redirect},
 		event.RedirectSpoken{Redirect: redirect, StartedAt: started.Add(1500 * time.Millisecond)},
 		event.RedirectUndelivered{Redirect: redirect, Reason: event.UndeliveredExpired},
+		event.PlaceEmpty{CallID: "call_2", Redirect: redirect},
+		event.SightingNotFound{Sighting: sighting, By: "call_2"},
 		event.CallEnded{CallID: "call_1"},
 		event.SearchClosed{},
 	}
@@ -184,6 +186,9 @@ func TestTheRecordHoldsAWholeSearch(t *testing.T) {
 	}
 	if count(t, inside, `SELECT count(*) FROM calls WHERE ended_at > started_at`) != 1 {
 		t.Error("the end of the call is missing")
+	}
+	if count(t, inside, `SELECT count(*) FROM sightings WHERE verdict = 'not_found'`) != 1 {
+		t.Error("the withdrawn sighting still counts")
 	}
 	var raw string
 	if err := inside.QueryRowContext(t.Context(), `SELECT payload FROM search_events WHERE type = 'redirect.spoken'`).Scan(&raw); err != nil {

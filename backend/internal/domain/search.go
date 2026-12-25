@@ -60,6 +60,8 @@ type Redirect struct {
 	// Confirmed is true when the person is known to be there, and false when
 	// the searcher is being asked to check.
 	Confirmed bool
+	// Thanks is true when this only tells a witness that they were right.
+	Thanks    bool
 	OrderedAt time.Time
 	ExpiresAt time.Time
 }

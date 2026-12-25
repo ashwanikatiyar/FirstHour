@@ -63,7 +63,7 @@ func TestHelpersReactToARealCaller(t *testing.T) {
 		publish(event.CallStarted{CallID: "judge"})
 		time.Sleep(15 * time.Second)
 		publish(event.SightingReported{Sighting: domain.Sighting{
-			ID: "sight_1", SearchID: "srch_1", CallID: "judge", Place: "the church", Point: drill.Offset(-250, 420),
+			ID: "sight_1", SearchID: "srch_1", CallID: "judge", Place: "the church", Point: drill.ChurchAt,
 			SeenAt: time.Now().Add(-3 * time.Minute), Appearance: domain.MatchYes, Certainty: domain.CertaintySure, ReportedAt: time.Now(),
 		}})
 		time.Sleep(40 * time.Second)

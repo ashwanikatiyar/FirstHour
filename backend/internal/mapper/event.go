@@ -48,6 +48,10 @@ func payloadToDTO(payload event.Payload) (any, error) {
 		return sightingToDTO(p.Sighting, nil), nil
 	case event.SightingScored:
 		return sightingToDTO(p.Sighting, &p.Assessment), nil
+	case event.PlaceEmpty:
+		return dto.PlaceEmpty{CallID: string(p.CallID), Place: placeToDTO(p.Redirect.Place, p.Redirect.Point)}, nil
+	case event.SightingNotFound:
+		return dto.NotFound{ID: string(p.Sighting.ID), CallID: string(p.Sighting.CallID), By: string(p.By), Place: placeToDTO(p.Sighting.Place, p.Sighting.Point)}, nil
 	case event.RedirectOrdered:
 		return redirectToDTO(p.Redirect), nil
 	case event.RedirectSpoken:
@@ -94,7 +98,7 @@ func sightingToDTO(s domain.Sighting, assessment *domain.Assessment) dto.Sightin
 func redirectToDTO(r domain.Redirect) dto.Redirect {
 	return dto.Redirect{
 		ID: string(r.ID), SightingID: string(r.SightingID), CallID: string(r.CallID),
-		Place: placeToDTO(r.Place, r.Point), Confirmed: r.Confirmed,
+		Place: placeToDTO(r.Place, r.Point), Confirmed: r.Confirmed, Thanks: r.Thanks,
 	}
 }
 

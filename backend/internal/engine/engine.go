@@ -61,7 +61,7 @@ func (e *Engine) Start(ctx context.Context) {
 	redirects := service.NewRedirectService(e.log, e.store, e.bus, e.cfg.Search.RedirectLifetime)
 	roster := service.NewRosterService(e.store)
 
-	e.consume(ctx, constants.EventConsumerSighting, sightings.Handle, event.TypeSightingReported)
+	e.consume(ctx, constants.EventConsumerSighting, sightings.Handle, event.TypeSightingReported, event.TypePlaceEmpty)
 	e.consume(ctx, constants.EventConsumerRedirect, redirects.Handle, event.TypeSearcherAvailable, event.TypeSightingScored, event.TypeRedirectUndelivered)
 	e.consume(ctx, constants.EventConsumerRoster, roster.Handle, event.TypeCallEnded)
 	if e.journal != nil {

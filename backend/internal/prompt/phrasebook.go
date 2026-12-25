@@ -25,6 +25,8 @@ const (
 	stillThere = "Are you still there?"
 	goodbye    = "I have to go now. Thank you for helping. If someone is in danger, please call 911. Goodbye."
 
+	redirectThanks = "One moment, I have good news. A searcher has just found %s at %s, where you said. Thank you. Your call made the difference."
+
 	didNotCatch = "Sorry, I missed that. Could you say it once more?"
 )
 
@@ -43,6 +45,9 @@ func (English) Opening(search domain.Search) string {
 // Redirect tells a searcher where to go. It names the place and nothing about
 // who reported it.
 func (English) Redirect(subject domain.Subject, redirect domain.Redirect) string {
+	if redirect.Thanks {
+		return fmt.Sprintf(redirectThanks, subject.Name, redirect.Place)
+	}
 	if redirect.Confirmed {
 		return fmt.Sprintf(redirectConfirmed, subject.Name, redirect.Place)
 	}

@@ -10,6 +10,8 @@ const (
 	EventCallEnded           = "call.ended"
 	EventSearcherAvailable   = "searcher.available"
 	EventSightingReported    = "sighting.reported"
+	EventPlaceEmpty          = "place.empty"
+	EventSightingNotFound    = "sighting.not_found"
 	EventSightingScored      = "sighting.scored"
 	EventRedirectOrdered     = "redirect.ordered"
 	EventRedirectSpoken      = "redirect.spoken"

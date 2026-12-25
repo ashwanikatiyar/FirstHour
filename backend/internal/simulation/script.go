@@ -46,7 +46,6 @@ type Line struct {
 // A baker reports a sighting while a searcher on another call is in the middle
 // of a sentence. A prank report arrives as well, and must move nobody.
 func Everyone() Script {
-	bakery := drill.Offset(450, 60)
 	daniel, mei := helpers()
 	daniel.Lines = append([]Line{{
 		At:     19 * time.Second,
@@ -62,14 +61,14 @@ func Everyone() Script {
 		Length: 75 * time.Second,
 		Participants: []Participant{
 			{
-				Name: "Rosa", At: &bakery,
+				Name: "Rosa", At: &drill.BakeryAt,
 				Lines: []Line{{
 					At:   14 * time.Second,
 					Text: "Yes, a man in a blue cardigan walked past my window about five minutes ago, toward the park gate.",
 					Answer: scripted.Answer{
 						Reply: "Thank you, that really helps.",
 						Sighting: &scripted.Report{
-							Place: "the park gate", Point: drill.Offset(700, 150), Ago: 5 * time.Minute, Direction: "north",
+							Place: "the park gate", Point: drill.ParkAt, Ago: 5 * time.Minute, Direction: "north",
 							Appearance: domain.MatchYes, Certainty: domain.CertaintySure,
 						},
 					},
@@ -102,7 +101,6 @@ func Helpers() Script {
 }
 
 func helpers() (daniel, mei Participant) {
-	library, station := drill.Offset(450, 200), drill.Offset(-600, -300)
 	found := []Line{{
 		At: 5 * time.Second, AfterRedirect: true,
 		Text: "I see him! He's sitting on a bench, right here.",
@@ -114,7 +112,7 @@ func helpers() (daniel, mei Participant) {
 		},
 	}}
 	const reply = "Thank you. Please stay on the line."
-	daniel = Participant{Name: "Daniel", At: &library, Searches: true, Lines: found, Idle: "Nothing yet. I'm still looking around the library.", IdleReply: reply}
-	mei = Participant{Name: "Mei", At: &station, Searches: true, Lines: found, Idle: "No sign of him at the station so far.", IdleReply: reply}
+	daniel = Participant{Name: "Daniel", At: &drill.LibraryAt, Searches: true, Lines: found, Idle: "Nothing yet. I'm still looking around the library.", IdleReply: reply}
+	mei = Participant{Name: "Mei", At: &drill.StationAt, Searches: true, Lines: found, Idle: "No sign of him at the station so far.", IdleReply: reply}
 	return daniel, mei
 }

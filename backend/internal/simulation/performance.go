@@ -20,6 +20,7 @@ const (
 	thinkTime  = 900 * time.Millisecond
 	voiceDelay = 300 * time.Millisecond
 	wordTime   = 330 * time.Millisecond
+	answerGap  = 400 * time.Millisecond
 )
 
 // performance is a group of simulated people taking part in one search.
@@ -30,6 +31,7 @@ type performance struct {
 	script  Script
 	started time.Time
 	cast    map[domain.CallID]*player
+	order   []*player // as in the script
 }
 
 // player is one simulated person while the performance runs.
@@ -44,7 +46,8 @@ func newPerformance(log *slog.Logger, engine *engine.Engine, search domain.Searc
 	p := &performance{log: log, engine: engine, search: search, script: script, cast: make(map[domain.CallID]*player)}
 	for _, participant := range script.Participants {
 		callID := domain.CallID(id.New(constants.IDPrefixCall))
-		p.cast[callID] = &player{Participant: participant, callID: callID, sent: make(chan domain.Redirect, constants.SessionMailboxLimit)}
+		person := &player{Participant: participant, callID: callID, sent: make(chan domain.Redirect, constants.SessionMailboxLimit)}
+		p.cast[callID], p.order = person, append(p.order, person)
 	}
 	return p
 }
@@ -56,8 +59,12 @@ func (p *performance) run(ctx context.Context) {
 	news := p.engine.Events().Subscribe("simulated people", event.TypeRedirectSpoken)
 	var messenger, people sync.WaitGroup
 	messenger.Go(func() { p.passOn(news) })
-	for _, person := range p.cast {
-		people.Go(func() { p.call(ctx, person) })
+	for i, person := range p.order {
+		people.Go(func() {
+			if pause(ctx, time.Duration(i)*answerGap) { // people do not all pick up at once
+				p.call(ctx, person)
+			}
+		})
 	}
 	people.Wait()
 	news.Close()
@@ -68,7 +75,7 @@ func (p *performance) run(ctx context.Context) {
 func (p *performance) passOn(news event.Subscription) {
 	for e := range news.Events() {
 		spoken, ok := e.Payload.(event.RedirectSpoken)
-		if !ok || e.SearchID != p.search.ID {
+		if !ok || e.SearchID != p.search.ID || spoken.Redirect.Thanks {
 			continue
 		}
 		if person := p.cast[spoken.Redirect.CallID]; person != nil {

@@ -34,7 +34,7 @@ Rules for the reply:
 
 const listenerRedirect = `
 
-You have just asked this caller to go to %s. If they say %s is there, record a sighting there, 0 minutes ago.`
+You have just asked this caller to go to %s. If they say %s is there, record a sighting there, 0 minutes ago. If they have reached it and say that nobody is there, set nobody_there to true, and ask them to look around nearby.`
 
 // Listener tells the AI model how to understand one caller.
 func Listener(search domain.Search, redirect *domain.Redirect, now time.Time) string {

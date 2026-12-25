@@ -254,6 +254,11 @@ func (s *Session) onUnderstood(ctx context.Context, m understood) error {
 		s.publish(ctx, event.SightingReported{Sighting: s.sighting(*facts)})
 	}
 
+	if m.result.NobodyThere && s.lastHeard != nil {
+		s.publish(ctx, event.PlaceEmpty{CallID: s.callID, Redirect: *s.lastHeard})
+		s.lastHeard = nil // they are not on their way there any more
+	}
+
 	if m.turn != s.turn {
 		return nil // the caller has said something newer; what they reported still counts
 	}
@@ -439,7 +444,9 @@ func (s *Session) sighting(facts Facts) domain.Sighting {
 }
 
 func (s *Session) delivered(ctx context.Context, d *delivery) {
-	s.lastHeard = &d.redirect
+	if !d.redirect.Thanks {
+		s.lastHeard = &d.redirect
+	}
 	s.publish(ctx, event.RedirectSpoken{Redirect: d.redirect, StartedAt: d.startedAt, FinishedAt: time.Now()})
 }
 

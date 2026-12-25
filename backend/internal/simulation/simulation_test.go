@@ -56,12 +56,13 @@ func TestOneCallChangesAnother(t *testing.T) {
 				t.Errorf("%s = %q, want %q", place, verdicts[place], verdict)
 			}
 		}
-		if len(orders) != 2 || orders[0].Redirect.Confirmed || !orders[1].Redirect.Confirmed {
-			t.Fatalf("orders = %+v, want one request to check, then one confirmed", orders)
+		if len(orders) != 3 || orders[0].Redirect.Confirmed || !orders[1].Redirect.Confirmed || !orders[2].Redirect.Thanks {
+			t.Fatalf("orders = %+v, want one request to check, one confirmed, and thanks to the witness", orders)
 		}
-		if len(spoken) != 2 {
-			t.Fatalf("%d redirects were heard, want 2", len(spoken))
+		if len(spoken) != 3 {
+			t.Fatalf("%d redirects were heard, want 3", len(spoken))
 		}
+		said(t, moments, "agent to Rosa", "One moment, I have good news. A searcher has just found Walter")
 
 		daniel := said(t, moments, "Daniel", "I haven't seen him yet")
 		redirect := said(t, moments, "agent to Daniel", "One moment, I have news")
