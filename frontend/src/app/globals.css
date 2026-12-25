@@ -1,0 +1,96 @@
+:root {
+  /* An overcast evening. */
+  --fog: #e4e8e8;
+  --paper: #fafbfb;
+  --mist: #ccd3d4;
+  --slate: #55656a;
+  --ink: #18262b;
+  /* Walter's cardigan. Only for Walter and news of him, never for decoration. */
+  --cardigan: #1f4fc4;
+  --cardigan-pale: #dfe7fa;
+  /* The vest a volunteer searcher wears. */
+  --vest: #f0c22e;
+
+  --body: "Atkinson Hyperlegible Next Variable", system-ui, sans-serif;
+  --poster: "Archivo Variable", "Arial Narrow", sans-serif;
+
+  --step-small: 0.875rem;
+  --step-body: 1.0625rem;
+  --step-lead: 1.3125rem;
+  --step-title: 1.75rem;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  background: var(--fog);
+  color: var(--ink);
+  font-family: var(--body);
+  font-size: 100%;
+  line-height: 1.5;
+}
+
+body,
+h1,
+h2,
+h3,
+p,
+ol,
+ul,
+dl,
+dd {
+  margin: 0;
+}
+
+ol,
+ul {
+  padding: 0;
+  list-style: none;
+}
+
+h1,
+h2,
+h3 {
+  font-family: var(--poster);
+  font-stretch: 78%;
+  font-weight: 780;
+  line-height: 1.05;
+  text-wrap: balance;
+}
+
+a {
+  color: inherit;
+  text-underline-offset: 0.18em;
+}
+
+button {
+  font: inherit;
+  color: inherit;
+}
+
+:focus-visible {
+  outline: 3px solid var(--ink);
+  outline-offset: 3px;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}

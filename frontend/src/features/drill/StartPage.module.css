@@ -1,0 +1,120 @@
+.page {
+  display: grid;
+  grid-template: "flyer start" 1fr "flyer footer" auto / minmax(0, 7fr) minmax(0, 5fr);
+  min-height: 100dvh;
+}
+
+/* A flyer on a pole: big, plain, and readable from across the street. */
+.flyer {
+  grid-area: flyer;
+  display: grid;
+  align-content: center;
+  gap: clamp(1.25rem, 3vw, 2.25rem);
+  padding: clamp(1.5rem, 5vw, 5rem);
+  background: var(--paper);
+}
+
+.flyer h1 {
+  max-width: 9ch;
+  font-size: clamp(3.25rem, 9.2vw, 8.5rem);
+  font-stretch: 68%;
+  font-weight: 860;
+  letter-spacing: -0.015em;
+  line-height: 0.88;
+}
+
+.lead {
+  max-width: 34rem;
+  font-size: var(--step-lead);
+  line-height: 1.45;
+}
+
+.cardigan {
+  padding: 0.05em 0.3em;
+  background: var(--cardigan);
+  color: var(--paper);
+  white-space: nowrap;
+}
+
+.invented {
+  color: var(--slate);
+}
+
+.start {
+  grid-area: start;
+  align-self: center;
+  padding: clamp(1.5rem, 4vw, 4rem);
+}
+
+.start h2 {
+  font-size: var(--step-title);
+}
+
+.choices {
+  display: grid;
+  margin-top: 1.5rem;
+}
+
+.choices li {
+  display: grid;
+  gap: 0.5rem;
+  padding-block: 1.5rem;
+  border-top: 1px solid var(--mist);
+}
+
+.choices p {
+  max-width: 32rem;
+  color: var(--slate);
+}
+
+.choices button {
+  justify-self: start;
+  min-height: 3rem;
+  padding: 0.5rem 1.25rem;
+  border: 2px solid var(--ink);
+  background: transparent;
+  font-size: var(--step-body);
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.choices li:first-child button {
+  background: var(--ink);
+  color: var(--paper);
+}
+
+.choices button:hover:not(:disabled) {
+  box-shadow: inset 0 0 0 2px var(--ink);
+}
+
+.choices button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.status:empty {
+  display: none;
+}
+
+.problem {
+  margin-top: 0.75rem;
+  padding: 0.75rem 1rem;
+  background: var(--ink);
+  color: var(--paper);
+}
+
+.footer {
+  grid-area: footer;
+  padding: 1.25rem clamp(1.5rem, 4vw, 4rem);
+  color: var(--slate);
+  font-size: var(--step-small);
+}
+
+@media (max-width: 56rem) {
+  .page {
+    grid-template: "flyer" auto "start" auto "footer" auto / minmax(0, 1fr);
+  }
+  .flyer h1 {
+    font-size: clamp(3.25rem, 17vw, 7rem);
+  }
+}
