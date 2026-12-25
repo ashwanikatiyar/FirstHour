@@ -1,0 +1,22 @@
+# secrets
+.env
+.env.*
+!.env.example
+
+# build output
+/backend/bin/
+/backend/server
+/backend/simulate
+*.test
+*.out
+coverage.*
+
+# frontend
+node_modules/
+.next/
+/frontend/out/
+
+# editors and system
+.DS_Store
+.idea/
+.vscode/

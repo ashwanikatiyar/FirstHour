@@ -1,0 +1,23 @@
+BACKEND := backend
+
+.PHONY: help run build test lint fmt check
+
+help: ## List the available commands
+	@grep -E '^[a-z]+:.*##' $(MAKEFILE_LIST) | awk -F ':.*## ' '{printf "  %-10s %s\n", $$1, $$2}'
+
+run: ## Start the API server
+	cd $(BACKEND) && go run ./cmd/server
+
+build: ## Build all binaries into backend/bin
+	cd $(BACKEND) && go build -o bin/ ./cmd/...
+
+test: ## Run every test with the race detector
+	cd $(BACKEND) && go test -race -count=1 ./...
+
+lint: ## Run static checks
+	cd $(BACKEND) && golangci-lint run ./...
+
+fmt: ## Format the code
+	cd $(BACKEND) && gofmt -w .
+
+check: lint test build ## Everything CI runs
