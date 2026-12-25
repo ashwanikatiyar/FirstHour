@@ -1,0 +1,88 @@
+package simulation_test
+
+import (
+	"io"
+	"log/slog"
+	"strings"
+	"testing"
+	"testing/synctest"
+	"time"
+
+	"github.com/ashwanikatiyar/FirstHour/backend/internal/config"
+	"github.com/ashwanikatiyar/FirstHour/backend/internal/domain"
+	"github.com/ashwanikatiyar/FirstHour/backend/internal/event"
+	"github.com/ashwanikatiyar/FirstHour/backend/internal/simulation"
+)
+
+// The promise of the project: a sighting on one live call changes another, a
+// caller is never cut off, and a prank moves nobody.
+func TestOneCallChangesAnother(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		cfg, err := config.Load(func(string) (string, bool) { return "", false })
+		if err != nil {
+			t.Fatal(err)
+		}
+		var moments []simulation.Moment
+		log := slog.New(slog.NewTextHandler(io.Discard, nil))
+		err = simulation.Run(t.Context(), cfg, log, simulation.Walter(), func(m simulation.Moment) {
+			moments = append(moments, m)
+		})
+		if err != nil {
+			t.Fatalf("Run() error = %v", err)
+		}
+
+		verdicts := map[string]domain.Verdict{}
+		var orders []event.RedirectOrdered
+		var spoken []event.RedirectSpoken
+		for _, m := range moments {
+			switch p := m.Event.(type) {
+			case event.SightingScored:
+				verdicts[p.Sighting.Place] = p.Assessment.Verdict
+			case event.RedirectOrdered:
+				orders = append(orders, p)
+			case event.RedirectSpoken:
+				spoken = append(spoken, p)
+			case event.RedirectUndelivered:
+				t.Errorf("a redirect was not heard: %+v", p)
+			}
+		}
+
+		want := map[string]domain.Verdict{
+			"the airport":                domain.VerdictRejected,
+			"the park gate":              domain.VerdictCheck,
+			"the bench by the park gate": domain.VerdictConfirmed,
+		}
+		for place, verdict := range want {
+			if verdicts[place] != verdict {
+				t.Errorf("%s = %q, want %q", place, verdicts[place], verdict)
+			}
+		}
+		if len(orders) != 2 || orders[0].Redirect.Confirmed || !orders[1].Redirect.Confirmed {
+			t.Fatalf("orders = %+v, want one request to check, then one confirmed", orders)
+		}
+		if len(spoken) != 2 {
+			t.Fatalf("%d redirects were heard, want 2", len(spoken))
+		}
+
+		daniel := said(t, moments, "Daniel, searcher", "I haven't seen him yet")
+		redirect := said(t, moments, "agent to Daniel, searcher", "One moment, I have news")
+		const sentence = 25 * 330 * time.Millisecond // Daniel's 25 words
+		if redirect < daniel+sentence {
+			t.Errorf("the agent spoke at %v, while Daniel was still talking", redirect)
+		}
+		if wait := redirect - (daniel + sentence); wait > 5*time.Second {
+			t.Errorf("Daniel waited %v after he stopped talking, want at most 5s", wait)
+		}
+	})
+}
+
+func said(t *testing.T, moments []simulation.Moment, who, start string) time.Duration {
+	t.Helper()
+	for _, m := range moments {
+		if m.Who == who && strings.HasPrefix(m.What, start) {
+			return m.At
+		}
+	}
+	t.Fatalf("%s never said %q", who, start)
+	return 0
+}
