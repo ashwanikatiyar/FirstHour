@@ -17,6 +17,8 @@ const (
 	HeaderContentTypeOptions  = "X-Content-Type-Options"
 	HeaderReferrerPolicy      = "Referrer-Policy"
 	HeaderCacheControl        = "Cache-Control"
+	HeaderUpgrade             = "Upgrade"
+	HeaderTwilioSignature     = "X-Twilio-Signature"
 	ContentTypeJSON           = "application/json; charset=utf-8"
 	ContentTypeOptionsNoSniff = "nosniff"
 	ReferrerPolicyNone        = "no-referrer"
@@ -31,8 +33,12 @@ const (
 	HTTPMaxHeaderBytes     = 16 << 10
 	ReadinessCheckTimeout  = 2 * time.Second
 	RequestIDMaxLength     = 64
+	WebhookMaxBytes        = 64 << 10
 	HealthStatusOK         = "ok"
 	HealthStatusNotReady   = "not_ready"
 	ReadinessResultOK      = "ok"
 	ReadinessResultFailing = "failing"
 )
+
+// SchemeSecureSocket is the scheme of an encrypted WebSocket address.
+const SchemeSecureSocket = "wss"
