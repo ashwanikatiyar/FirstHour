@@ -14,6 +14,7 @@ import (
 type Handlers struct {
 	Health *handler.Health
 	Drill  *handler.Drill
+	Watch  *handler.Watch
 	// AllowWebsite lets the drill page use the API from a browser.
 	AllowWebsite middleware.Middleware
 	// LimitDrills keeps one visitor from starting too many.
@@ -32,6 +33,7 @@ func New(log *slog.Logger, h Handlers) http.Handler {
 	mux.Handle(constants.RouteAPIOptions, h.AllowWebsite(http.NotFoundHandler()))
 	mux.Handle(constants.RoutePhone, h.AllowWebsite(http.HandlerFunc(h.Drill.Phone)))
 	mux.Handle(constants.RouteDrillCreate, h.AllowWebsite(h.LimitDrills(http.HandlerFunc(h.Drill.Create))))
+	mux.HandleFunc(constants.RouteWatch, h.Watch.Serve)
 	if h.Twilio != nil {
 		for pattern, handle := range map[string]http.HandlerFunc{
 			constants.RouteVoiceInbound: h.Twilio.Inbound,

@@ -37,7 +37,7 @@ func get(t *testing.T, path, requestID string, checker handler.Checker) (*httpte
 	log := logger.New(&logs, slog.LevelInfo, true)
 	open := func(next http.Handler) http.Handler { return next }
 	router := route.New(log, route.Handlers{
-		Health: handler.NewHealth(log, checker), Drill: &handler.Drill{},
+		Health: handler.NewHealth(log, checker), Drill: &handler.Drill{}, Watch: &handler.Watch{},
 		AllowWebsite: open, LimitDrills: open,
 	})
 

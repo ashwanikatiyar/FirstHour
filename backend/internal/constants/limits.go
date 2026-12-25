@@ -39,6 +39,7 @@ const (
 const (
 	ViewTokenLifetime = DrillKeepFor
 	WatchStartTimeout = 10 * time.Second // for the first message
+	WatchFindTimeout  = 2 * time.Second  // for a search that has only just begun
 	WatchWriteTimeout = 10 * time.Second
 	WatchPingEvery    = 25 * time.Second // keeps proxies from closing a quiet socket
 	WatchMaxBytes     = 4 << 10

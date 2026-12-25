@@ -33,6 +33,7 @@ type App struct {
 	engine *engine.Engine
 	stage  *simulation.Stage
 	drills *service.DrillService
+	story  *service.Timeline
 	voice  *Voice       // nil when no phone account is set up
 	db     *postgres.DB // nil when nothing is kept
 	router http.Handler
@@ -64,6 +65,9 @@ func New(cfg config.Config, log *slog.Logger, changes ...Option) (*App, error) {
 		app.db, usage, checkers = db, db, append(checkers, db)
 		app.engine.Keep(db)
 	}
+	timeline := service.NewTimeline()
+	app.story = timeline
+	app.engine.React(constants.EventConsumerTimeline, timeline.Handle)
 	app.stage = simulation.NewStage(log, app.engine)
 	app.drills = service.NewDrillService(log, store, app.engine.Events(), drill.Walter, service.DrillLimits{
 		OpenFor: constants.DrillOpenFor, KeepFor: constants.DrillKeepFor, Most: constants.DrillMost,
@@ -73,6 +77,7 @@ func New(cfg config.Config, log *slog.Logger, changes ...Option) (*App, error) {
 	handlers := route.Handlers{
 		Health:       handler.NewHealth(log, checkers...),
 		Drill:        handler.NewDrill(log, app.drills, tokens, nil, ""),
+		Watch:        handler.NewWatch(log, timeline, tokens, []string{cfg.HTTP.WebsiteURL}),
 		AllowWebsite: middleware.AllowOrigin(cfg.HTTP.WebsiteURL),
 		LimitDrills:  middleware.Limit(ratelimit.New(constants.DrillsPerVisitor, constants.DrillsPeriod), cfg.HTTP.Proxies),
 	}
@@ -106,6 +111,7 @@ func (a *App) serve(ctx context.Context, listener net.Listener) error {
 	a.engine.Start(context.WithoutCancel(ctx))
 	defer a.engine.Stop()
 	defer a.stage.Close()
+	defer a.story.Close()
 	cleanCtx, stopCleaning := context.WithCancel(context.WithoutCancel(ctx))
 	defer stopCleaning()
 	go a.drills.Clean(cleanCtx)
