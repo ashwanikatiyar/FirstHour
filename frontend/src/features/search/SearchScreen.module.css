@@ -1,0 +1,67 @@
+.screen {
+  display: grid;
+  grid-template:
+    "header map" auto
+    "calls map" minmax(0, 1fr)
+    "calls story" auto / minmax(22rem, 27rem) minmax(0, 1fr);
+  height: 100dvh;
+}
+
+.header {
+  grid-area: header;
+  display: grid;
+  gap: 0.25rem;
+  padding: 1.25rem 1.25rem 1rem;
+  background: var(--fog);
+}
+
+.header h1 {
+  font-size: 2.25rem;
+  font-stretch: 70%;
+  font-weight: 840;
+}
+
+.header p {
+  color: var(--slate);
+}
+
+.header .found {
+  color: var(--cardigan);
+}
+
+.connection:empty {
+  display: none;
+}
+
+.calls {
+  grid-area: calls;
+  overflow-y: auto;
+  padding: 0.25rem 1.25rem 1.5rem;
+}
+
+.calls:focus-visible {
+  outline-offset: -3px;
+}
+
+.map {
+  grid-area: map;
+}
+
+.story {
+  grid-area: story;
+}
+
+@media (max-width: 56rem) {
+  .screen {
+    grid-template:
+      "header" auto
+      "map" 46dvh
+      "story" auto
+      "calls" auto / minmax(0, 1fr);
+    height: auto;
+  }
+  .calls {
+    padding-top: 1rem;
+    overflow: visible;
+  }
+}

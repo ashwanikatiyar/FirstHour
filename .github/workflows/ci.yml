@@ -48,6 +48,32 @@ jobs:
       - name: Build
         run: go build ./...
 
+  frontend:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: frontend
+    env:
+      NEXT_TELEMETRY_DISABLED: "1"
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: backend/go.mod
+          cache: false
+      - name: Packages
+        run: npm ci
+      - name: Types, lint, tests and build
+        run: npm run check
+      - name: Browser
+        run: npx playwright install --with-deps chromium
+      - name: Drill in a real browser
+        run: npm run test:browser
+
   secrets:
     runs-on: ubuntu-latest
     timeout-minutes: 5

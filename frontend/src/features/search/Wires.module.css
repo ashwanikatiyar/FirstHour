@@ -1,0 +1,26 @@
+.wires {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.wires path {
+  fill: none;
+  stroke: var(--cardigan);
+  stroke-width: 3;
+  stroke-dasharray: 1;
+  animation: travel 0.9s ease-out;
+}
+
+/* Until the news has been heard, the wire is thin. */
+.wires path[data-waiting="true"] {
+  stroke-width: 1.5;
+}
+
+@keyframes travel {
+  from {
+    stroke-dashoffset: 1;
+  }
+}

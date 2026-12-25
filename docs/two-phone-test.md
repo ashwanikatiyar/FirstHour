@@ -25,6 +25,9 @@ cloudflared tunnel --url http://localhost:8080
 
 # Put the https address it prints into PUBLIC_URL in .env, then in terminal 2
 make run
+
+# Terminal 3: the website, at http://localhost:3000
+make web
 ```
 
 In the Twilio console, open the number and set both of these to `HTTP POST`:
@@ -36,16 +39,20 @@ In the Twilio console, open the number and set both of these to `HTTP POST`:
 
 ## The test
 
-People who call within 15 minutes of each other join the same drill. To have the
-second phone called instead, put its number in `CALL_NEIGHBORS`. Only use a number
-whose owner agreed.
+Open the website and choose **Use two phones**. Both phones enter the code it shows,
+and the page shows what happens on both calls.
 
-1. Phone B calls, and says "I haven't seen him, but I'm near the library and I can
+1. Phone B calls, enters the code, and says "I haven't seen him, but I'm near the library and I can
    look around."
-2. Phone A calls, and says "I saw a man in a blue cardigan at the park gate about
+2. Phone A calls, enters the code, and says "I saw a man in a blue cardigan at the park gate about
    three minutes ago."
 3. While A is talking, B keeps talking about something else.
 4. B should be sent to the park gate, after finishing the sentence.
+5. B says "I see him, he's on a bench." A should be thanked, on their own call.
+
+To have the agent call the second phone instead, put its number in `CALL_NEIGHBORS`
+and let phone A wait when it is asked for a code. Only use a number whose owner
+agreed.
 
 Do this 10 times. Write down for each try: how many seconds passed from the end of
 A's sentence until B heard the news, and whether anyone was cut off. Ask somebody

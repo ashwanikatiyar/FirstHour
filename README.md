@@ -32,6 +32,19 @@ these three moments:
 The simulated calls and the prepared AI answers stand in for Twilio and a real
 model. The search, scoring and call handling are the real code.
 
+## Open the drill page
+
+You also need Node 22 or newer.
+
+```sh
+make run        # terminal 1: the server
+make web-setup  # once: the website's packages
+make web        # terminal 2: http://localhost:3000
+```
+
+Choose **Watch a search**. Every call is a card, a blue wire shows news on its way
+from one call to another, and the map shows who goes where.
+
 ## Use real phones
 
 The server also takes real calls through Twilio and understands callers with an AI

@@ -1,0 +1,79 @@
+import { describe, expect, it } from "vitest";
+import type { EventDto } from "@/dto/event";
+import { drillEvents } from "@/test/drill";
+import { emptySearch, linksOf, nameOf, reduce, waitingFor } from "./model";
+import { toScene } from "./scene";
+
+/** Replays the recorded drill until an event matches. */
+function until(match: (event: EventDto) => boolean) {
+  const end = drillEvents.findIndex(match);
+  expect(end).toBeGreaterThan(-1);
+  return drillEvents.slice(0, end + 1).reduce(reduce, emptySearch);
+}
+
+const whole = drillEvents.reduce(reduce, emptySearch);
+const callOf = (name: string) => whole.calls.find((call) => call.name === name)!.id;
+
+describe("a recorded drill", () => {
+  it("shows news waiting while the other caller talks", () => {
+    const state = until(({ type }) => type === "redirect.ordered");
+    const daniel = callOf("Daniel");
+    expect(waitingFor(state, daniel)?.place.name).toBe("the park gate");
+    expect(linksOf(state)).toMatchObject([{ from: callOf("Rosa"), to: daniel, state: "waiting" }]);
+    expect(state.story.at(-1)?.text).toBe("Daniel is still talking. The agent waits to pass on the news.");
+    expect(toScene(state).routes).toMatchObject([{ known: false }]);
+  });
+
+  it("says when the news is passed on", () => {
+    const daniel = callOf("Daniel");
+    const state = until((event) => event.type === "redirect.spoken" && event.payload.call_id === daniel);
+    expect(state.story.map(({ text }) => text)).toContain("The agent tells Daniel about the park gate, in the middle of the call.");
+    expect(waitingFor(state, daniel)).toBeUndefined();
+    expect(toScene(state).routes).toMatchObject([{ known: true }]);
+  });
+
+  it("explains why a prank moves nobody", () => {
+    expect(whole.story.map(({ text }) => text)).toContain(
+      "Leo reports Walter at the airport. Nobody could have walked that far, so no one is sent.",
+    );
+  });
+
+  it("ends with Walter found and the witness thanked", () => {
+    expect(whole.found).toBe(true);
+    expect(whole.subject?.lastSeen.name).toBe("the park gate");
+    expect(whole.story.at(-1)?.text).toMatch(/^Walter was found \d+ seconds after the first report\.$/);
+    expect(linksOf(whole)).toContainEqual(expect.objectContaining({ from: callOf("Daniel"), to: callOf("Rosa"), state: "heard" }));
+    // The witness is thanked, not sent anywhere, so the map draws no route for her.
+    expect(toScene(whole).routes).toHaveLength(2);
+    expect(toScene(whole).people).toHaveLength(0);
+  });
+});
+
+describe("events outside the recording", () => {
+  const event = (partial: Pick<EventDto, "type" | "payload">) =>
+    ({ sequence: 99, occurredAt: "2027-01-10T18:00:00Z", ...partial }) as EventDto;
+
+  it("numbers real callers, even if an event comes before the call itself", () => {
+    const state = [
+      event({ type: "searcher.available", payload: { call_id: "a", position: { lat: 1, lng: 2 } } }),
+      event({ type: "call.started", payload: { call_id: "a", simulated: false } }),
+      event({ type: "call.started", payload: { call_id: "sim", name: "Mei", simulated: true } }),
+      event({ type: "call.started", payload: { call_id: "b", simulated: false } }),
+    ].reduce(reduce, emptySearch);
+    expect(["a", "sim", "b"].map((id) => nameOf(state, id))).toEqual(["Caller 1", "Mei", "Caller 2"]);
+    expect(state.calls[0]).toMatchObject({ searching: true, position: { lat: 1, lng: 2 } });
+  });
+
+  it("takes back a report when nobody was there", () => {
+    const daniel = callOf("Daniel");
+    const before = until((e) => e.type === "redirect.spoken" && e.payload.call_id === daniel);
+    const sighting = before.sightings.find(({ verdict }) => verdict === "check")!;
+    const after = reduce(
+      before,
+      event({ type: "sighting.not_found", payload: { id: sighting.id, call_id: sighting.callId, by: daniel, place: sighting.place } }),
+    );
+    expect(toScene(after).routes).toHaveLength(0);
+    expect(toScene(after).reports.every(({ trusted }) => !trusted)).toBe(true);
+    expect(after.story.at(-1)?.text).toBe("Daniel found nobody at the park gate. That report no longer counts.");
+  });
+});

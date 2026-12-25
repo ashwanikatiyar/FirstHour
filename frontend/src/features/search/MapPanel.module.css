@@ -1,0 +1,25 @@
+.panel {
+  position: relative;
+  min-height: 0;
+  background: var(--mist);
+}
+
+/* The frame has the size, because the map library sets its own position. */
+.frame {
+  position: absolute;
+  inset: 0;
+}
+
+.map {
+  height: 100%;
+}
+
+.problem {
+  position: absolute;
+  bottom: 1rem;
+  left: 1rem;
+  max-width: calc(100% - 5rem);
+  padding: 0.5rem 0.75rem;
+  background: var(--paper);
+  font-size: var(--step-small);
+}

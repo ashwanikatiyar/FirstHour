@@ -1,0 +1,40 @@
+import AxeBuilder from "@axe-core/playwright";
+import { expect, test } from "@playwright/test";
+
+test("a visitor watches one call change another", async ({ page }) => {
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+
+  await page.goto("/");
+  await page.getByRole("button", { name: "Watch a search" }).click();
+  await expect(page.getByRole("heading", { name: "Looking for Walter" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 3 })).toHaveText(["Rosa", "Daniel", "Mei", "Leo"]);
+
+  // The news must wait for Daniel, and then reach him.
+  await expect(page.getByText("News from Rosa is waiting until Daniel stops talking.")).toBeVisible({ timeout: 40_000 });
+  await expect(page.getByText("Hearing the news from Rosa.")).toBeVisible({ timeout: 20_000 });
+
+  await expect(page.getByRole("heading", { name: "Walter is found" })).toBeVisible({ timeout: 40_000 });
+  await expect(page.locator(".map-pin", { hasText: "Walter is here" })).toBeVisible();
+  const { violations } = await new AxeBuilder({ page }).exclude(".maplibregl-map").analyze();
+  expect(violations.map(({ id }) => id)).toEqual([]);
+
+  // The same link shows the whole story again.
+  await page.reload();
+  await expect(page.getByRole("heading", { name: "Walter is found" })).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
+test("the start page is readable by everyone", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.getByText(/phone line is closed/)).toBeVisible(); // no phone account in this test
+  const { violations } = await new AxeBuilder({ page }).analyze();
+  expect(violations.map(({ id }) => id)).toEqual([]);
+});
+
+test("a broken or expired link says so", async ({ page }) => {
+  await page.goto("/search/?id=srch_1");
+  await expect(page.getByRole("heading", { name: "This link is not complete" })).toBeVisible();
+  await page.goto("/search/?id=srch_2#token=made-up&code=1234&cast=everyone");
+  await expect(page.getByRole("heading", { name: "This link has expired" })).toBeVisible();
+});

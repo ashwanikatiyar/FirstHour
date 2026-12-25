@@ -1,12 +1,22 @@
 BACKEND := backend
+FRONTEND := frontend
 
-.PHONY: help run simulate aicheck migrate build test lint fmt check
+.PHONY: help web web-setup web-check run simulate aicheck migrate build test lint fmt check
 
 help: ## List the available commands
-	@grep -E '^[a-z]+:.*##' $(MAKEFILE_LIST) | awk -F ':.*## ' '{printf "  %-10s %s\n", $$1, $$2}'
+	@grep -E '^[a-z-]+:.*##' $(MAKEFILE_LIST) | awk -F ':.*## ' '{printf "  %-10s %s\n", $$1, $$2}'
 
 run: ## Start the API server, using .env if it exists
 	@set -a; [ ! -f .env ] || . ./.env; set +a; cd $(BACKEND) && go run ./cmd/server
+
+web-setup: ## Install the website's packages
+	cd $(FRONTEND) && npm ci
+
+web: ## Start the website on port 3000
+	cd $(FRONTEND) && npm run dev
+
+web-check: ## Check, test and build the website
+	cd $(FRONTEND) && npm run check
 
 simulate: ## Play a practice search with simulated calls (about a minute)
 	cd $(BACKEND) && go run ./cmd/simulate
@@ -29,4 +39,4 @@ lint: ## Run static checks
 fmt: ## Format the code
 	cd $(BACKEND) && gofmt -w .
 
-check: lint test build ## Everything CI runs
+check: lint test build web-check ## Everything CI runs

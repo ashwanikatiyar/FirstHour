@@ -1,0 +1,14 @@
+.section {
+  position: relative;
+}
+
+/* The space on the left is where the wires run. */
+.list {
+  display: grid;
+  gap: 0.75rem;
+  padding-left: 1.75rem;
+}
+
+.empty {
+  color: var(--slate);
+}

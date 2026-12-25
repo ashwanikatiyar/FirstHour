@@ -1,0 +1,105 @@
+/* The map creates these elements itself, so they cannot use a CSS module. */
+.map-pin {
+  display: grid;
+  justify-items: center;
+  font-family: var(--body);
+  font-size: 0.8125rem;
+  line-height: 1.2;
+  pointer-events: none;
+}
+
+.map-pin span {
+  white-space: nowrap;
+}
+
+.map-pin::after {
+  content: "";
+  width: 0.625rem;
+  height: 0.625rem;
+  margin-top: 0.25rem;
+  border: 2px solid var(--paper);
+  border-radius: 50%;
+  background: var(--ink);
+}
+
+/* Names of places hang below their dot, so they stay clear of people. */
+.map-pin[data-kind="place"] {
+  z-index: 1;
+  color: var(--slate);
+}
+.map-pin[data-kind="place"] span {
+  text-shadow: 0 0 3px var(--fog), 0 0 3px var(--fog), 0 0 6px var(--fog);
+}
+.map-pin[data-kind="place"]::after {
+  order: -1;
+  width: 0.375rem;
+  height: 0.375rem;
+  margin: 0 0 0.25rem;
+  border: 0;
+  background: var(--slate);
+}
+
+.map-pin[data-kind="searcher"],
+.map-pin[data-kind="person"] {
+  z-index: 3;
+  font-weight: 650;
+}
+.map-pin[data-kind="searcher"] span,
+.map-pin[data-kind="person"] span {
+  padding: 0.125rem 0.375rem;
+  background: var(--paper);
+}
+.map-pin[data-kind="searcher"] span {
+  background: var(--vest);
+}
+.map-pin[data-kind="searcher"]::after {
+  width: 0.875rem;
+  height: 0.875rem;
+  border-color: var(--ink);
+  background: var(--vest);
+}
+
+.map-pin[data-kind="report"],
+.map-pin[data-kind="missing"],
+.map-pin[data-kind="found"] {
+  z-index: 4;
+  color: var(--paper);
+  font-weight: 700;
+}
+.map-pin[data-kind="report"] span,
+.map-pin[data-kind="missing"] span,
+.map-pin[data-kind="found"] span {
+  padding: 0.25rem 0.5rem;
+  background: var(--cardigan);
+}
+.map-pin[data-kind="missing"] span {
+  border: 2px dashed var(--cardigan);
+  background: var(--paper);
+  color: var(--cardigan);
+}
+.map-pin[data-kind="report"]::after,
+.map-pin[data-kind="missing"]::after,
+.map-pin[data-kind="found"]::after {
+  background: var(--cardigan);
+}
+.map-pin[data-kind="found"] {
+  z-index: 5;
+  font-size: 1rem;
+}
+.map-pin[data-kind="found"]::after {
+  width: 1.125rem;
+  height: 1.125rem;
+}
+
+.map-pin[data-kind="doubt"] {
+  z-index: 2;
+  color: var(--slate);
+}
+.map-pin[data-kind="doubt"] span {
+  padding: 0.125rem 0.375rem;
+  background: var(--paper);
+  text-decoration: line-through;
+}
+.map-pin[data-kind="doubt"]::after {
+  background: var(--slate);
+}

@@ -2,6 +2,28 @@
 
 Newest first. Dates are in 2026 unless shown.
 
+## Push 3: the drill page
+
+- [x] API to start a drill, with a four-digit code for each, so that nobody shares one
+- [x] Live feed of a drill, for whoever holds its link
+- [x] Simulated searchers who react to what a real caller reports
+- [x] Website: start page, calls with a wire between two that affect each other, and
+      a 3D map
+- [x] Checks during calls: a searcher who finds nobody withdraws the report, a caller
+      who was wrong cannot send anyone alone, and a witness who was right is thanked
+
+What works: a browser test opens the real site against the real server, starts a
+drill and sees the news wait for Daniel, reach him, and Walter found.
+
+What is not proven yet: the street map and its 3D buildings were built from the
+published style, but the place where this was written cannot load map tiles. Real
+calls are still unproven, as in push 2.
+
+Left for later:
+
+- The page that replays a finished drill is part of push 4. Until then, a link shows
+  the whole story again for 30 minutes.
+
 ## Push 2: real calls
 
 - [x] Conversation Relay socket, and the order in which its messages really arrive
@@ -22,8 +44,6 @@ What is not proven yet: a call on a real phone, and any real AI model. That is t
 
 Left for later:
 
-- Everyone who calls within 15 minutes joins the same drill. Push 3 adds a code, so
-  that judges do not share one.
 - If the relay connection drops, the caller hears an apology and the call ends.
   Reconnecting is part of the call polish in push 5.
 

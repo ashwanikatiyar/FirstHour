@@ -135,7 +135,8 @@ firsthour/
       prompt/         agent wording and prompt templates
       drill/          the practice search
       evaluation/     sentences that measure an AI model
-      simulation/     a full practice search with simulated calls
+      engine/         connects calls, events and services
+      simulation/     simulated people, on their own or in a live drill
       shared/         logger, apperror, httpx, validate, id, phone, secure
     migrations/
     test/             end-to-end tests and recorded relay messages
@@ -217,21 +218,23 @@ The public API is versioned under `/api/v1`, and every body is a named DTO.
 
 | Method and path | Purpose | Request DTO | Response DTO |
 | --- | --- | --- | --- |
-| `POST /api/v1/drills` | Start an isolated practice search with simulated neighbors | `CreateDrillRequest` | `DrillResponse` with a view token |
+| `POST /api/v1/drills` | Start a practice search, with everyone, only helpers or nobody simulated | `CreateDrill` | `Drill` with a code and a view token |
+| `GET /api/v1/phone` | The number to call, and whether calls are taken | None | `Phone` |
 | `POST /api/v1/searches` | Start a real search | `CreateSearchRequest` | `SearchResponse` |
 | `GET /api/v1/searches/{id}` | Current state for the map | None | `SearchResponse` |
 | `GET /api/v1/searches/{id}/events` | Timeline, in pages | Cursor and limit | `EventPageResponse` |
 | `POST /api/v1/searches/{id}/close` | End a search | `CloseSearchRequest` | `SearchResponse` |
 | `POST /api/v1/neighbors` | Opt in, with recorded consent | `EnrollNeighborRequest` | `NeighborResponse` |
 | `DELETE /api/v1/neighbors/me` | Opt out and delete data | None | No content |
-| `GET /ws/v1/searches/{id}` | Live map updates | View token | `LiveEvent` messages |
+| `GET /ws/v1/searches/{id}` | Everything that happened in a drill, then everything new | `Watch`, with the view token | `Envelope` messages |
+| `POST /twilio/voice/code` | Connect a caller to the drill whose code they entered | Twilio form | TwiML |
 | `POST /twilio/voice/inbound` | Answer an incoming call | Twilio form | TwiML |
 | `POST /twilio/voice/relay-ended` | Next step after the agent leaves a call | Twilio form | TwiML |
 | `POST /twilio/voice/status` | Call status changes | Twilio form | No content |
 | `GET /twilio/relay` | Conversation Relay socket | Relay messages | Relay messages |
 | `GET /healthz`, `GET /readyz` | Process alive; dependencies ready | None | `HealthResponse` |
 
-A judge can start from the page or just dial. The page shows a short drill code to enter on the keypad, which links the call to that map. A call without a code starts its own drill.
+A judge can start from the page or just dial. The page shows a short drill code to enter on the keypad, which links the call to that map. A call without a code starts its own drill. The routes for real searches, neighbors and the timeline arrive with push 4.
 
 Every error has one shape, so the frontend handles errors in one place:
 
@@ -259,7 +262,7 @@ Live map messages share one envelope, with a version and a sequence number so a 
 }
 ```
 
-Event types: `search.started`, `call.started`, `call.ended`, `searcher.available`, `sighting.reported`, `sighting.scored`, `redirect.ordered`, `redirect.spoken`, `redirect.undelivered`, `person.found`, `family.joined`, `search.closed`.
+Event types: `search.started`, `call.started`, `call.ended`, `voice.changed`, `line.spoken`, `searcher.available`, `sighting.reported`, `sighting.scored`, `redirect.ordered`, `redirect.spoken`, `redirect.undelivered`, `place.empty`, `sighting.not_found`, `person.found`, `family.joined`, `search.closed`.
 
 ## Data model
 
@@ -362,6 +365,8 @@ The frontend is a small Next.js and TypeScript app with four pages, layered the 
 | Shared | `src/config`, `src/constants`, `src/lib` | Settings, fixed values, logger, error handling, map adapter | Import a feature |
 
 - **State:** server data goes through TanStack Query. Live events go through one reducer, which reloads the search if a sequence number is missed.
+- **Drills:** what is said in a drill is sent live as `line.spoken` to whoever holds the view token. It is kept in memory until the drill is deleted, after 30 minutes, and is never stored or logged.
+- **View token:** it travels in the first socket message and in the part of the page address after the #, so it reaches no server log.
 - **Map:** MapLibre with [OpenFreeMap](https://openfreemap.org) tiles, which needs no key and includes 3D buildings. It sits behind an adapter so it can be replaced.
 - **Hosting:** exported as static files, so the search ID travels as `/search?id=` instead of a dynamic path.
 - **Accessibility:** every map change also appears as text, status never depends on color alone, and the drill works from the keyboard.
