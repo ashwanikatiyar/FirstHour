@@ -251,3 +251,16 @@ func TestACodeLeadsToItsOwnDrill(t *testing.T) {
 	lost = w.enter("CA-2", wrong, lost)
 	callIDFrom(t, w.enter("CA-2", wrong, lost)) // after three tries they get their own drill
 }
+
+func TestReadingIsLimitedPerVisitor(t *testing.T) {
+	w := startWorld(t, nil)
+	refused := 0
+	for range constants.ReadsPerVisitor + 3 {
+		if w.ask(http.MethodGet, "/api/v1/phone", "", website).status == http.StatusTooManyRequests {
+			refused++
+		}
+	}
+	if refused == 0 || refused > 3 { // one more may come back while the test runs
+		t.Errorf("%d requests were refused, want up to 3", refused)
+	}
+}

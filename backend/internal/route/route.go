@@ -19,6 +19,8 @@ type Handlers struct {
 	AllowWebsite middleware.Middleware
 	// LimitDrills keeps one visitor from starting too many.
 	LimitDrills middleware.Middleware
+	// LimitReads does the same for everything else a page asks for.
+	LimitReads middleware.Middleware
 	// Twilio is nil when no phone account is set up.
 	Twilio *handler.Twilio
 	// TwilioOnly guards every Twilio route.
@@ -31,9 +33,9 @@ func New(log *slog.Logger, h Handlers) http.Handler {
 	mux.HandleFunc(constants.RouteLiveness, h.Health.Live)
 	mux.HandleFunc(constants.RouteReadiness, h.Health.Ready)
 	mux.Handle(constants.RouteAPIOptions, h.AllowWebsite(http.NotFoundHandler()))
-	mux.Handle(constants.RoutePhone, h.AllowWebsite(http.HandlerFunc(h.Drill.Phone)))
+	mux.Handle(constants.RoutePhone, h.AllowWebsite(h.LimitReads(http.HandlerFunc(h.Drill.Phone))))
 	mux.Handle(constants.RouteDrillCreate, h.AllowWebsite(h.LimitDrills(http.HandlerFunc(h.Drill.Create))))
-	mux.HandleFunc(constants.RouteWatch, h.Watch.Serve)
+	mux.Handle(constants.RouteWatch, h.LimitReads(http.HandlerFunc(h.Watch.Serve)))
 	if h.Twilio != nil {
 		for pattern, handle := range map[string]http.HandlerFunc{
 			constants.RouteVoiceInbound: h.Twilio.Inbound,

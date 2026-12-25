@@ -69,8 +69,9 @@ const (
 	ReadinessCheckTimeout  = 2 * time.Second
 	RequestIDMaxLength     = 64
 	RequestMaxBytes        = 16 << 10
-	DrillsPerVisitor       = 10 // in each DrillsPeriod
-	DrillsPeriod           = 10 * time.Minute
+	DrillsPerVisitor       = 10 // in each VisitorPeriod
+	VisitorPeriod          = 10 * time.Minute
+	ReadsPerVisitor        = 120 // in each VisitorPeriod, for everything else
 	WebhookMaxBytes        = 64 << 10
 	HealthStatusOK         = "ok"
 	HealthStatusNotReady   = "not_ready"

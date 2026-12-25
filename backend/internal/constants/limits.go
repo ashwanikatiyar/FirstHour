@@ -55,6 +55,9 @@ const (
 	// account.
 	OutreachPause = 1100 * time.Millisecond
 
+	// BudgetCheckEvery is how old the answer to "is the line open" may be.
+	BudgetCheckEvery = 30 * time.Second
+
 	DrillOpenFor     = 15 * time.Minute // for callers to join
 	DrillKeepFor     = 30 * time.Minute // longer than the last call to join can take
 	DrillCleanEvery  = time.Minute

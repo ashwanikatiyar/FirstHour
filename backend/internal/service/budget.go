@@ -3,8 +3,10 @@ package service
 import (
 	"context"
 	"fmt"
+	"sync"
 	"time"
 
+	"github.com/ashwanikatiyar/FirstHour/backend/internal/constants"
 	"github.com/ashwanikatiyar/FirstHour/backend/internal/domain"
 	"github.com/ashwanikatiyar/FirstHour/backend/internal/shared/apperror"
 )
@@ -27,6 +29,10 @@ type BudgetService struct {
 	enabled bool
 	limits  domain.UsageLimits
 	perCall time.Duration
+
+	checking  sync.Mutex
+	open      bool
+	checkedAt time.Time
 }
 
 // NewBudgetService builds the service. With enabled false, no call is taken or
@@ -53,16 +59,23 @@ func (s *BudgetService) Reserve(ctx context.Context, callID domain.CallID) error
 	return nil
 }
 
-// Open reports whether a call would be taken now.
+// Open reports whether a call would be taken now. Pages ask this often, so the
+// answer may be a little old. Reserve always checks again.
 func (s *BudgetService) Open(ctx context.Context) (bool, error) {
 	if !s.enabled {
 		return false, nil
+	}
+	s.checking.Lock()
+	defer s.checking.Unlock()
+	if !s.checkedAt.IsZero() && time.Since(s.checkedAt) < constants.BudgetCheckEvery {
+		return s.open, nil
 	}
 	today, ever, err := s.store.Used(ctx, domain.DayOf(time.Now()))
 	if err != nil {
 		return false, fmt.Errorf("count minutes: %w", err)
 	}
-	return s.limits.Allow(today, ever, domain.BilledMinutes(s.perCall)), nil
+	s.open, s.checkedAt = s.limits.Allow(today, ever, domain.BilledMinutes(s.perCall)), time.Now()
+	return s.open, nil
 }
 
 // Settle records how long a call really lasted.

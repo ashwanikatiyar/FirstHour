@@ -79,7 +79,8 @@ func New(cfg config.Config, log *slog.Logger, changes ...Option) (*App, error) {
 		Drill:        handler.NewDrill(log, app.drills, tokens, nil, ""),
 		Watch:        handler.NewWatch(log, timeline, tokens, []string{cfg.HTTP.WebsiteURL}),
 		AllowWebsite: middleware.AllowOrigin(cfg.HTTP.WebsiteURL),
-		LimitDrills:  middleware.Limit(ratelimit.New(constants.DrillsPerVisitor, constants.DrillsPeriod), cfg.HTTP.Proxies),
+		LimitDrills:  middleware.Limit(ratelimit.New(constants.DrillsPerVisitor, constants.VisitorPeriod), cfg.HTTP.Proxies),
+		LimitReads:   middleware.Limit(ratelimit.New(constants.ReadsPerVisitor, constants.VisitorPeriod), cfg.HTTP.Proxies),
 	}
 	if cfg.Twilio.Enabled() {
 		app.voice = NewVoice(cfg, log, app.engine, store, usage, app.drills, tokens, chosen.twilioAPI)
