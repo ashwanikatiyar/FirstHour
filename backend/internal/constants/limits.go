@@ -8,6 +8,11 @@ const SessionMailboxLimit = 256
 
 // Limits of a live call.
 const (
+	ShortestCall          = time.Minute
+	MostCallMinutes       = 100_000
+	CallGoodbyeTime       = 15 * time.Second // see session.Timing
+	CallAskAfter          = 60 * time.Second // of silence, before asking if anyone is there
+	CallLeaveAfter        = 20 * time.Second // of silence after asking
 	CallStuckAfter        = 30 * time.Second
 	RedirectAttempts      = 2
 	RedirectHeardRatio    = 0.8

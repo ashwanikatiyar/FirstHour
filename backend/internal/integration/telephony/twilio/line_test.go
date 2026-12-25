@@ -28,6 +28,8 @@ type phrases struct{}
 
 func (phrases) Opening(domain.Search) string                    { return openingText }
 func (phrases) Redirect(domain.Subject, domain.Redirect) string { return redirectText }
+func (phrases) StillThere() string                              { return "still there?" }
+func (phrases) Goodbye() string                                 { return "goodbye" }
 func (phrases) DidNotCatch() string                             { return "Sorry?" }
 
 // fakeSocket plays the part of Twilio.
@@ -86,7 +88,7 @@ func startCall(t *testing.T) *call {
 	c.session = session.New("call_1", domain.Search{ID: "srch_1"}, line, session.Dependencies{
 		Log: log, Events: bus, Phrasebook: phrases{},
 		Understander: scripted.Understander{Answers: map[string]scripted.Answer{"I'm by the library.": {Reply: "Thank you."}}},
-		Timing:       session.Timing{UnderstandTimeout: time.Second, StuckAfter: 30 * time.Second, RedirectAttempts: 2, HeardRatio: 0.8},
+		Timing:       session.Timing{UnderstandTimeout: time.Second, StuckAfter: 30 * time.Second, RedirectAttempts: 2, HeardRatio: 0.8, MaxLength: time.Hour, AskAfter: time.Hour},
 	})
 	line.Connect(c.session)
 	go func() { _ = line.Run(t.Context()) }()

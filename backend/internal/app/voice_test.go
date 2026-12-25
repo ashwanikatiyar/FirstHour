@@ -284,3 +284,30 @@ func TestStoppingTheServerEndsLiveCalls(t *testing.T) {
 	_ = p.receive()
 	<-stopped
 }
+
+func TestCallsStopWhenTheMinutesAreUsedUp(t *testing.T) {
+	w := startWorld(t, map[string]string{"CALL_DAILY_MINUTES": "5"})
+	_, first := w.webhook("/twilio/voice/inbound", url.Values{"CallSid": {"CA-1"}})
+	callIDFrom(t, first)
+	if _, refused := w.webhook("/twilio/voice/inbound", url.Values{"CallSid": {"CA-2"}}); refused.Connect != nil || refused.Hangup == nil || !strings.Contains(refused.Say, "911") {
+		t.Errorf("second call = %+v, want kind words and a hang-up", refused)
+	}
+	// The first call turns out to have lasted no time at all, so its minutes return.
+	if status, _ := w.webhook("/twilio/voice/status", url.Values{"CallSid": {"CA-1"}, "CallStatus": {"completed"}, "CallDuration": {"0"}}); status != http.StatusNoContent {
+		t.Errorf("status = %d, want 204", status)
+	}
+	_, third := w.webhook("/twilio/voice/inbound", url.Values{"CallSid": {"CA-3"}})
+	callIDFrom(t, third)
+}
+
+func TestOffSwitchRefusesCalls(t *testing.T) {
+	w := startWorld(t, map[string]string{"CALLS_ENABLED": "false", "CALL_NEIGHBORS": "+18165550111"})
+	if _, refused := w.webhook("/twilio/voice/inbound", url.Values{"CallSid": {"CA-1"}}); refused.Connect != nil {
+		t.Errorf("a call was taken while calls are switched off: %+v", refused)
+	}
+	select {
+	case <-w.dialed:
+		t.Error("a neighbor was called while calls are switched off")
+	case <-time.After(100 * time.Millisecond):
+	}
+}

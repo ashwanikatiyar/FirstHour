@@ -4,6 +4,8 @@ import (
 	"context"
 	"log/slog"
 	"net/http"
+	"slices"
+	"time"
 
 	"github.com/ashwanikatiyar/FirstHour/backend/internal/constants"
 	"github.com/ashwanikatiyar/FirstHour/backend/internal/domain"
@@ -18,6 +20,17 @@ import (
 // CallAnswerer connects an incoming call to a search.
 type CallAnswerer interface {
 	Answer(ctx context.Context, providerID string) (domain.Call, error)
+}
+
+// CallFinisher records how long a call lasted.
+type CallFinisher interface {
+	Finished(ctx context.Context, providerID string, lasted time.Duration) error
+}
+
+// PhoneCalls is what the handler asks of the call service.
+type PhoneCalls interface {
+	CallAnswerer
+	CallFinisher
 }
 
 // LineRunner holds a conversation on an open relay socket.
@@ -43,13 +56,13 @@ type TwilioSettings struct {
 // signature check.
 type Twilio struct {
 	log      *slog.Logger
-	calls    CallAnswerer
+	calls    PhoneCalls
 	lines    LineRunner
 	settings TwilioSettings
 }
 
 // NewTwilio builds the handler.
-func NewTwilio(log *slog.Logger, calls CallAnswerer, lines LineRunner, settings TwilioSettings) *Twilio {
+func NewTwilio(log *slog.Logger, calls PhoneCalls, lines LineRunner, settings TwilioSettings) *Twilio {
 	return &Twilio{log: log, calls: calls, lines: lines, settings: settings}
 }
 
@@ -86,6 +99,20 @@ func (h *Twilio) Ended(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	h.instruct(w, r, twiml.Goodbye(""))
+}
+
+// Status runs when a call is completely over, or was never answered.
+func (h *Twilio) Status(w http.ResponseWriter, r *http.Request) {
+	webhook, ok := h.decode(w, r)
+	if !ok {
+		return
+	}
+	if slices.Contains(constants.TwilioFinalStatuses, webhook.CallStatus) {
+		if err := h.calls.Finished(r.Context(), webhook.CallSID, webhook.CallDuration); err != nil {
+			h.log.WarnContext(r.Context(), "could not record the end of a call", slog.Any(constants.LogKeyError, err))
+		}
+	}
+	w.WriteHeader(http.StatusNoContent)
 }
 
 // Relay carries one conversation, for as long as it lasts.

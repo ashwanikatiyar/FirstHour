@@ -48,6 +48,11 @@ type Call struct {
 	UnderstandTimeout time.Duration
 	// MaxLength is the longest one call may last.
 	MaxLength time.Duration
+	// Enabled is the off switch for every real call.
+	Enabled bool
+	// DailyMinutes and TotalMinutes cap all calls together.
+	DailyMinutes int
+	TotalMinutes int
 }
 
 // Twilio holds the phone account.
@@ -93,6 +98,9 @@ func Load(lookup Lookup) (Config, error) {
 		Call: Call{
 			UnderstandTimeout: r.duration(constants.EnvUnderstandTimeout, constants.DefaultUnderstandTimeout),
 			MaxLength:         r.duration(constants.EnvCallMaxLength, constants.DefaultCallMaxLength),
+			Enabled:           r.boolean(constants.EnvCallsEnabled, true),
+			DailyMinutes:      r.integer(constants.EnvCallDailyMinutes, constants.DefaultCallDailyMinutes, 0, constants.MostCallMinutes),
+			TotalMinutes:      r.integer(constants.EnvCallTotalMinutes, constants.DefaultCallTotalMinutes, 0, constants.MostCallMinutes),
 		},
 		Twilio: Twilio{
 			AccountSID: r.text(constants.EnvTwilioAccountSID, ""),
@@ -103,6 +111,9 @@ func Load(lookup Lookup) (Config, error) {
 	}
 	if cfg.Search.ConfirmScore < cfg.Search.CheckScore {
 		r.fail(constants.EnvSightingConfirmScore, "must not be lower than "+constants.EnvSightingCheckScore)
+	}
+	if cfg.Call.MaxLength < constants.ShortestCall {
+		r.fail(constants.EnvCallMaxLength, "must be at least "+constants.ShortestCall.String())
 	}
 	r.together("real calls", constants.EnvPublicURL, constants.EnvTwilioAccountSID, constants.EnvTwilioAuthToken, constants.EnvTwilioPhoneNumber)
 	if err := r.err(); err != nil {

@@ -74,6 +74,10 @@ func (e *Engine) NewSession(id domain.CallID, search domain.Search, speaker sess
 		Timing: session.Timing{
 			UnderstandTimeout: e.cfg.Call.UnderstandTimeout,
 			StuckAfter:        constants.CallStuckAfter,
+			MaxLength:         e.cfg.Call.MaxLength - 2*constants.CallGoodbyeTime,
+			GoodbyeTime:       constants.CallGoodbyeTime,
+			AskAfter:          constants.CallAskAfter,
+			LeaveAfter:        constants.CallLeaveAfter,
 			RedirectAttempts:  constants.RedirectAttempts,
 			HeardRatio:        constants.RedirectHeardRatio,
 		},

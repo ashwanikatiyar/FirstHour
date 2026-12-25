@@ -37,6 +37,9 @@ const (
 	TwilioMaxResponseBytes = 64 << 10
 )
 
+// TwilioFinalStatuses are the statuses after which a call cannot change.
+var TwilioFinalStatuses = []string{"completed", "busy", "no-answer", "failed", "canceled"}
+
 // Limits of the Conversation Relay socket.
 const (
 	RelaySetupTimeout    = 10 * time.Second

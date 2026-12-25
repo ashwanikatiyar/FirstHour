@@ -58,6 +58,10 @@ type Facts struct {
 // Phrasebook holds the agent's fixed wording.
 type Phrasebook interface {
 	Opening(search domain.Search) string
+	// StillThere asks a silent caller if they are on the line.
+	StillThere() string
+	// Goodbye is said before the agent ends a call.
+	Goodbye() string
 	Redirect(subject domain.Subject, redirect domain.Redirect) string
 	DidNotCatch() string
 }
@@ -68,6 +72,16 @@ type Timing struct {
 	UnderstandTimeout time.Duration
 	// StuckAfter ends a wait for a signal that never came.
 	StuckAfter time.Duration
+	// MaxLength is when the agent says goodbye, however well it is going.
+	MaxLength time.Duration
+	// GoodbyeTime is how long the agent waits at the end for the caller to stop
+	// talking, and then the most a goodbye may take. A call can therefore last
+	// MaxLength plus twice this.
+	GoodbyeTime time.Duration
+	// AskAfter is how long a line may be silent before the agent asks if anyone
+	// is there, and LeaveAfter is how long it then waits for an answer.
+	AskAfter   time.Duration
+	LeaveAfter time.Duration
 	// RedirectAttempts is how often a redirect is said if the caller talks over it.
 	RedirectAttempts int
 	// HeardRatio is how much of a redirect must be said to count as heard when

@@ -49,6 +49,14 @@ func (r *reader) integer(name string, fallback, low, high int) int {
 	return value
 }
 
+func (r *reader) boolean(name string, fallback bool) bool {
+	value, err := strconv.ParseBool(r.text(name, strconv.FormatBool(fallback)))
+	if err != nil {
+		r.fail(name, "must be true or false")
+	}
+	return value
+}
+
 func (r *reader) number(name string, fallback, low, high float64) float64 {
 	value, err := strconv.ParseFloat(r.text(name, strconv.FormatFloat(fallback, 'f', -1, 64)), 64)
 	if err != nil || !(value >= low && value <= high) { // written this way to refuse NaN too

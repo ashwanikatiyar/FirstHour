@@ -11,6 +11,7 @@ const (
 
 	RouteVoiceInbound = "POST " + PathVoiceInbound
 	RouteVoiceEnded   = "POST " + PathVoiceEnded
+	RouteVoiceStatus  = "POST " + PathVoiceStatus
 	RouteRelay        = "GET " + PathRelay
 )
 

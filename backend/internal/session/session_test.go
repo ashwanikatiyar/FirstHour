@@ -22,6 +22,8 @@ type phrases struct{}
 
 func (phrases) Opening(domain.Search) string { return "opening" }
 func (phrases) DidNotCatch() string          { return "did not catch" }
+func (phrases) StillThere() string           { return "still there?" }
+func (phrases) Goodbye() string              { return "goodbye" }
 func (phrases) Redirect(_ domain.Subject, r domain.Redirect) string {
 	return "go to " + r.Place
 }
@@ -75,7 +77,10 @@ func startCall(t *testing.T) *call {
 	c := &call{t: t, done: make(chan error, 1), events: bus.Subscribe("test").Events()}
 	c.session = session.New("call_1", domain.Search{ID: "srch_1"}, c, session.Dependencies{
 		Log: log, Events: bus, Understander: understander{}, Phrasebook: phrases{},
-		Timing: session.Timing{UnderstandTimeout: 3 * time.Second, StuckAfter: 20 * time.Second, RedirectAttempts: 2, HeardRatio: 0.8},
+		Timing: session.Timing{
+			UnderstandTimeout: 3 * time.Second, StuckAfter: 20 * time.Second, RedirectAttempts: 2, HeardRatio: 0.8,
+			MaxLength: 5 * time.Minute, GoodbyeTime: 15 * time.Second, AskAfter: time.Minute, LeaveAfter: 20 * time.Second,
+		},
 	})
 	go func() { c.done <- c.session.Run(t.Context()) }()
 	synctest.Wait()
@@ -425,6 +430,69 @@ func TestRegistryReportsCallsThatAreOver(t *testing.T) {
 		got, ok := (<-events).Payload.(event.RedirectUndelivered)
 		if !ok || got.Reason != event.UndeliveredCallEnded {
 			t.Errorf("got %+v", got)
+		}
+	})
+}
+
+// ended waits for the agent to end the call itself.
+func (c *call) ended(within time.Duration) {
+	c.t.Helper()
+	select {
+	case err := <-c.done:
+		if err != nil {
+			c.t.Errorf("Run() error = %v", err)
+		}
+	case <-time.After(within):
+		c.t.Fatalf("the call did not end within %v", within)
+	}
+}
+
+func TestSilentCallerIsAskedOnceThenTheCallEnds(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		c := afterOpening(t)
+		time.Sleep(59 * time.Second)
+		c.expectSaid()
+		time.Sleep(2 * time.Second)
+		c.expectSaid("still there?")
+		c.notify(session.AgentStartedSpeaking{}, session.AgentFinishedSpeaking{})
+		time.Sleep(21 * time.Second)
+		c.expectSaid("still there?", "goodbye")
+		c.notify(session.AgentStartedSpeaking{}, session.AgentFinishedSpeaking{})
+		c.ended(time.Second)
+	})
+}
+
+func TestAnsweringKeepsTheCallGoing(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		c := afterOpening(t)
+		time.Sleep(61 * time.Second)
+		c.notify(session.AgentStartedSpeaking{}, session.AgentFinishedSpeaking{},
+			session.CallerStartedSpeaking{}, session.CallerFinishedTurn{Text: "yes"})
+		time.Sleep(thinkTime)
+		c.notify(session.AgentStartedSpeaking{}, session.AgentFinishedSpeaking{})
+		time.Sleep(50 * time.Second)
+		c.expectSaid("still there?", "okay")
+		c.hangUp()
+	})
+}
+
+func TestLongCallEndsWithoutCuttingTheCallerOff(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		c := afterOpening(t)
+		for range 29 { // a caller who never pauses
+			time.Sleep(10 * time.Second)
+			c.notify(session.CallerStartedSpeaking{})
+		}
+		time.Sleep(12 * time.Second) // two seconds past the limit
+		c.expectSaid()
+		c.redirect("gate", true)
+		c.notify(session.CallerStartedSpeaking{})
+		time.Sleep(14 * time.Second)
+		c.expectSaid("goodbye")
+		c.ended(15 * time.Second) // even if the goodbye is never reported as said
+		last := c.payloads()
+		if undelivered, ok := last[0].(event.RedirectUndelivered); !ok || undelivered.Redirect.Place != "gate" {
+			t.Errorf("the waiting redirect was lost: %+v", last)
 		}
 	})
 }

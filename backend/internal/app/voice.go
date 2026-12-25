@@ -10,6 +10,7 @@ import (
 
 	"github.com/ashwanikatiyar/FirstHour/backend/internal/config"
 	"github.com/ashwanikatiyar/FirstHour/backend/internal/constants"
+	"github.com/ashwanikatiyar/FirstHour/backend/internal/domain"
 	"github.com/ashwanikatiyar/FirstHour/backend/internal/drill"
 	"github.com/ashwanikatiyar/FirstHour/backend/internal/handler"
 	"github.com/ashwanikatiyar/FirstHour/backend/internal/integration/ai/scripted"
@@ -26,6 +27,7 @@ var errStopping = errors.New("the server is stopping")
 type CallStore interface {
 	service.CallStore
 	service.DrillStore
+	service.UsageStore
 }
 
 // Voice runs real phone calls on the engine.
@@ -66,7 +68,9 @@ func NewVoice(cfg config.Config, log *slog.Logger, engine *Engine, store CallSto
 		MaxLength:  cfg.Call.MaxLength,
 	})
 	drills := service.NewDrillService(store, engine.Events(), drill.Walter, constants.DrillOpenFor)
-	v.calls = service.NewCallService(log, store, drills, client, cfg.Twilio.Neighbors)
+	limits := domain.UsageLimits{Daily: cfg.Call.DailyMinutes, Total: cfg.Call.TotalMinutes}
+	budget := service.NewBudgetService(store, cfg.Call.Enabled, limits, cfg.Call.MaxLength)
+	v.calls = service.NewCallService(log, store, drills, client, budget, cfg.Twilio.Neighbors)
 	return v
 }
 
@@ -106,6 +110,12 @@ func (v *Voice) RunLine(ctx context.Context, connection socket.Socket) error {
 	if err != nil {
 		return err
 	}
+
+	defer func() {
+		if err := v.calls.Left(context.WithoutCancel(ctx), call); err != nil {
+			v.log.ErrorContext(ctx, "could not record the minutes of a call", slog.Any(constants.LogKeyError, err))
+		}
+	}()
 
 	line := twilio.NewLine(v.log, connection)
 	live := v.engine.NewSession(call.ID, search, line, v.understander, prompt.English{})

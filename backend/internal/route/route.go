@@ -28,6 +28,7 @@ func New(log *slog.Logger, h Handlers) http.Handler {
 		for pattern, handle := range map[string]http.HandlerFunc{
 			constants.RouteVoiceInbound: h.Twilio.Inbound,
 			constants.RouteVoiceEnded:   h.Twilio.Ended,
+			constants.RouteVoiceStatus:  h.Twilio.Status,
 			constants.RouteRelay:        h.Twilio.Relay,
 		} {
 			mux.Handle(pattern, h.TwilioOnly(handle))

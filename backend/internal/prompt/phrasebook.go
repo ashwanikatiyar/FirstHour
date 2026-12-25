@@ -19,6 +19,9 @@ const (
 	closed = "Thank you for calling FirstHour. The demo line is resting right now. If someone is missing or in danger, please hang up and call 911."
 	broken = "I'm sorry, FirstHour has a technical problem and has to go. If someone is in danger, please call 911."
 
+	stillThere = "Are you still there?"
+	goodbye    = "I have to go now. Thank you for helping. If someone is in danger, please call 911. Goodbye."
+
 	didNotCatch = "Sorry, I missed that. Could you say it once more?"
 )
 
@@ -48,6 +51,12 @@ func (English) Closed() string { return closed }
 
 // Broken is for callers when the agent cannot go on.
 func (English) Broken() string { return broken }
+
+// StillThere asks a silent caller if they are on the line.
+func (English) StillThere() string { return stillThere }
+
+// Goodbye is said before the agent ends a call.
+func (English) Goodbye() string { return goodbye }
 
 // DidNotCatch asks the caller to repeat themselves.
 func (English) DidNotCatch() string { return didNotCatch }

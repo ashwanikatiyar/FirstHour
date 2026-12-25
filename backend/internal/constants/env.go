@@ -13,6 +13,9 @@ const (
 	EnvRedirectLifetime     = "REDIRECT_LIFETIME"
 	EnvUnderstandTimeout    = "UNDERSTAND_TIMEOUT"
 	EnvCallMaxLength        = "CALL_MAX_LENGTH"
+	EnvCallsEnabled         = "CALLS_ENABLED"
+	EnvCallDailyMinutes     = "CALL_DAILY_MINUTES"
+	EnvCallTotalMinutes     = "CALL_TOTAL_MINUTES"
 
 	EnvPublicURL         = "PUBLIC_URL"
 	EnvTwilioAccountSID  = "TWILIO_ACCOUNT_SID"
@@ -40,4 +43,6 @@ const (
 	DefaultRedirectLifetime     = "45s"
 	DefaultUnderstandTimeout    = "4s"
 	DefaultCallMaxLength        = "5m"
+	DefaultCallDailyMinutes     = 15
+	DefaultCallTotalMinutes     = 30 // what Twilio gives a new account for free
 )

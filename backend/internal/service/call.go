@@ -33,6 +33,7 @@ type CallService struct {
 	store  CallStore
 	drills *DrillService
 	dialer Dialer
+	budget *BudgetService
 	// neighbors are the only numbers that may ever be dialed.
 	neighbors []domain.PhoneNumber
 
@@ -42,8 +43,8 @@ type CallService struct {
 
 // NewCallService builds the service. Every number in neighbors must have agreed
 // to be called.
-func NewCallService(log *slog.Logger, store CallStore, drills *DrillService, dialer Dialer, neighbors []domain.PhoneNumber) *CallService {
-	return &CallService{log: log, store: store, drills: drills, dialer: dialer, neighbors: neighbors}
+func NewCallService(log *slog.Logger, store CallStore, drills *DrillService, dialer Dialer, budget *BudgetService, neighbors []domain.PhoneNumber) *CallService {
+	return &CallService{log: log, store: store, drills: drills, dialer: dialer, budget: budget, neighbors: neighbors}
 }
 
 // Answer connects an incoming call to the open drill. A new drill also calls
@@ -59,13 +60,19 @@ func (s *CallService) Answer(ctx context.Context, providerID string) (domain.Cal
 	if found {
 		return known, nil
 	}
+	callID := newCallID()
+	if err := s.budget.Reserve(ctx, callID); err != nil {
+		return domain.Call{}, err
+	}
 	search, started, err := s.drills.Join(ctx)
 	if err != nil {
 		return domain.Call{}, err
 	}
-	call, err := s.newCall(ctx, search.ID, domain.DirectionInbound, providerID)
-	if err != nil {
-		return domain.Call{}, err
+	call := domain.Call{
+		ID: callID, SearchID: search.ID, Direction: domain.DirectionInbound, ProviderID: providerID, CreatedAt: time.Now(),
+	}
+	if err := s.store.SaveCall(ctx, call); err != nil {
+		return domain.Call{}, fmt.Errorf("save call: %w", err)
 	}
 	if started && len(s.neighbors) > 0 {
 		// The caller must not wait for this, so it outlives their request.
@@ -93,6 +100,25 @@ func (s *CallService) Connect(ctx context.Context, callID domain.CallID, provide
 	return call, search, nil
 }
 
+// Left records that a call's line has closed. The phone company's own report
+// follows and may lower the minutes.
+func (s *CallService) Left(ctx context.Context, call domain.Call) error {
+	return s.budget.Settle(ctx, call.ID, time.Since(call.CreatedAt))
+}
+
+// Finished records how long the phone company says a call lasted. It is zero if
+// nobody answered.
+func (s *CallService) Finished(ctx context.Context, providerID string, lasted time.Duration) error {
+	call, found, err := s.store.CallByProvider(ctx, providerID)
+	if err != nil {
+		return fmt.Errorf("find call: %w", err)
+	}
+	if !found {
+		return apperror.New(apperror.CodeNotFound, "This call does not exist.")
+	}
+	return s.budget.Settle(ctx, call.ID, lasted)
+}
+
 // Wait returns once no more numbers are being dialed.
 func (s *CallService) Wait() { s.dialing.Wait() }
 
@@ -105,29 +131,29 @@ func (s *CallService) callNeighbors(ctx context.Context, searchID domain.SearchI
 		}
 		if err := s.dial(ctx, searchID, number); err != nil {
 			s.log.ErrorContext(ctx, "could not call a neighbor", slog.Any("number", number), slog.Any(constants.LogKeyError, err))
+			if apperror.CodeOf(err) == apperror.CodeUnavailable {
+				return // no minutes are left for anyone else either
+			}
 		}
 	}
 }
 
 func (s *CallService) dial(ctx context.Context, searchID domain.SearchID, number domain.PhoneNumber) error {
-	call, err := s.newCall(ctx, searchID, domain.DirectionOutbound, "")
-	if err != nil {
+	call := domain.Call{ID: newCallID(), SearchID: searchID, Direction: domain.DirectionOutbound, CreatedAt: time.Now()}
+	if err := s.budget.Reserve(ctx, call.ID); err != nil {
 		return err
 	}
-	call.ProviderID, err = s.dialer.Dial(ctx, call.ID, number)
+	if err := s.store.SaveCall(ctx, call); err != nil {
+		return fmt.Errorf("save call: %w", err)
+	}
+	providerID, err := s.dialer.Dial(ctx, call.ID, number)
 	if err != nil {
+		// The minutes stay set aside, because a request that seems to fail may
+		// still have rung the phone.
 		return fmt.Errorf("dial: %w", err)
 	}
+	call.ProviderID = providerID
 	return s.store.SaveCall(ctx, call)
 }
 
-func (s *CallService) newCall(ctx context.Context, searchID domain.SearchID, direction domain.Direction, providerID string) (domain.Call, error) {
-	call := domain.Call{
-		ID:       domain.CallID(id.New(constants.IDPrefixCall)),
-		SearchID: searchID, Direction: direction, ProviderID: providerID, CreatedAt: time.Now(),
-	}
-	if err := s.store.SaveCall(ctx, call); err != nil {
-		return domain.Call{}, fmt.Errorf("save call: %w", err)
-	}
-	return call, nil
-}
+func newCallID() domain.CallID { return domain.CallID(id.New(constants.IDPrefixCall)) }

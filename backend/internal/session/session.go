@@ -53,6 +53,10 @@ type Session struct {
 	current    *delivery // the redirect being said now
 	pending    *delivery // the redirect waiting for its moment
 	lastHeard  *domain.Redirect
+	leaveAt    time.Time // when the agent says goodbye
+	quietSince time.Time // when somebody last spoke
+	asked      bool      // the agent has asked if anyone is there
+	leaving    bool      // the agent is saying goodbye
 }
 
 // delivery is one redirect on its way to being heard.
@@ -98,6 +102,7 @@ func (s *Session) Run(ctx context.Context) error {
 	defer s.finish(context.WithoutCancel(ctx))
 
 	s.publish(ctx, event.CallStarted{CallID: s.callID})
+	s.leaveAt = time.Now().Add(s.Timing.MaxLength)
 	if err := s.say(ctx, s.Phrasebook.Opening(s.search), false); err != nil {
 		return err
 	}
@@ -120,10 +125,14 @@ func (s *Session) Run(ctx context.Context) error {
 				if _, over := received.(HungUp); over {
 					return nil
 				}
+				s.quietSince = time.Now()
 				if err := s.handle(ctx, received); err != nil {
 					return err
 				}
 			}
+		}
+		if s.leaving && (!s.agent.active || !time.Now().Before(s.leaveAt.Add(s.Timing.GoodbyeTime))) {
+			return nil
 		}
 		timer.Reset(s.untilDeadline())
 	}
@@ -133,6 +142,7 @@ func (s *Session) handle(ctx context.Context, received message) error {
 	switch m := received.(type) {
 	case CallerStartedSpeaking:
 		s.caller.start()
+		s.asked = false
 	case CallerWentQuiet:
 		s.caller.stop()
 		return s.resume(ctx)
@@ -155,6 +165,10 @@ func (s *Session) handle(ctx context.Context, received message) error {
 // onRedirect stores a redirect and says it if this is a good moment.
 func (s *Session) onRedirect(ctx context.Context, redirect domain.Redirect) error {
 	arriving := &delivery{redirect: redirect, text: s.Phrasebook.Redirect(s.search.Subject, redirect)}
+	if s.leaving {
+		s.undelivered(ctx, arriving, event.UndeliveredCallEnded)
+		return nil
+	}
 	if s.pending != nil {
 		if s.pending.redirect.Confirmed && !redirect.Confirmed {
 			s.undelivered(ctx, arriving, event.UndeliveredReplaced) // certain news outranks a maybe
@@ -171,7 +185,7 @@ func (s *Session) onRedirect(ctx context.Context, redirect domain.Redirect) erro
 // The caller is never interrupted. The agent interrupts itself only with
 // confirmed news. Anything else waits for the current words to end.
 func (s *Session) speakPending(ctx context.Context) error {
-	if s.pending == nil {
+	if s.pending == nil || s.leaving {
 		return nil
 	}
 	if !time.Now().Before(s.pending.redirect.ExpiresAt) {
@@ -197,6 +211,10 @@ func (s *Session) speakPending(ctx context.Context) error {
 
 func (s *Session) onCallerFinished(ctx context.Context, text string) {
 	s.caller.stop()
+	s.asked = false
+	if s.leaving {
+		return
+	}
 	s.thinking.start()
 	s.held = "" // the caller has moved on
 	s.turn++
@@ -233,6 +251,9 @@ func (s *Session) onUnderstood(ctx context.Context, m understood) error {
 // resume says whatever was waiting for the caller: first the reply to what they
 // said, then any redirect.
 func (s *Session) resume(ctx context.Context) error {
+	if s.leaving {
+		return nil
+	}
 	if s.held == "" || s.caller.active || s.thinking.active {
 		return s.speakPending(ctx)
 	}
@@ -297,7 +318,43 @@ func (s *Session) onDeadline(ctx context.Context) error {
 			s.current = nil
 		}
 	}
-	return s.resume(ctx)
+	if err := s.resume(ctx); err != nil {
+		return err
+	}
+	return s.checkTheTime(ctx)
+}
+
+// checkTheTime ends a call that has lasted long enough or that nobody is on.
+func (s *Session) checkTheTime(ctx context.Context) error {
+	now := time.Now()
+	switch {
+	case s.leaving:
+		return nil
+	case !now.Before(s.leaveAt):
+		if s.caller.active && now.Before(s.leaveAt.Add(s.Timing.GoodbyeTime)) {
+			return nil // let them finish, but not for long
+		}
+		return s.leave(ctx)
+	case s.anyoneActive():
+		return nil
+	case s.asked && now.Sub(s.quietSince) >= s.Timing.LeaveAfter:
+		return s.leave(ctx)
+	case !s.asked && now.Sub(s.quietSince) >= s.Timing.AskAfter:
+		s.asked = true
+		return s.say(ctx, s.Phrasebook.StillThere(), false)
+	}
+	return nil
+}
+
+// leave says goodbye. The call ends once those words are over.
+func (s *Session) leave(ctx context.Context) error {
+	s.leaving = true
+	s.leaveAt = time.Now() // starts the time a goodbye may take
+	return s.say(ctx, s.Phrasebook.Goodbye(), s.agent.active)
+}
+
+func (s *Session) anyoneActive() bool {
+	return s.caller.active || s.thinking.active || s.agent.active
 }
 
 func (s *Session) activities() []*activity {
@@ -314,7 +371,23 @@ func (s *Session) untilDeadline() time.Duration {
 	if s.pending != nil {
 		wait = min(wait, time.Until(s.pending.redirect.ExpiresAt))
 	}
-	return max(wait, 0)
+	return max(min(wait, s.untilCheck()), 0)
+}
+
+// untilCheck is how long checkTheTime has nothing to do.
+func (s *Session) untilCheck() time.Duration {
+	wait := time.Until(s.leaveAt)
+	switch {
+	case s.leaving:
+		return time.Until(s.leaveAt.Add(s.Timing.GoodbyeTime))
+	case wait <= 0:
+		return time.Until(s.leaveAt.Add(s.Timing.GoodbyeTime))
+	case s.anyoneActive():
+		return wait
+	case s.asked:
+		return min(wait, s.Timing.LeaveAfter-time.Since(s.quietSince))
+	}
+	return min(wait, s.Timing.AskAfter-time.Since(s.quietSince))
 }
 
 func (s *Session) say(ctx context.Context, text string, replace bool) error {

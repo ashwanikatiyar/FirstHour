@@ -20,6 +20,7 @@ type Store struct {
 	sightings []scored
 	redirects []domain.Redirect
 	calls     map[domain.CallID]domain.Call
+	usage     map[domain.CallID]domain.Usage
 }
 
 type scored struct {
@@ -33,6 +34,7 @@ var (
 	_ service.RosterStore   = (*Store)(nil)
 	_ service.DrillStore    = (*Store)(nil)
 	_ service.CallStore     = (*Store)(nil)
+	_ service.UsageStore    = (*Store)(nil)
 )
 
 // NewStore returns an empty store.
@@ -41,6 +43,7 @@ func NewStore() *Store {
 		searches:  make(map[domain.SearchID]domain.Search),
 		searchers: make(map[domain.SearchID][]domain.Searcher),
 		calls:     make(map[domain.CallID]domain.Call),
+		usage:     make(map[domain.CallID]domain.Usage),
 	}
 }
 
@@ -199,4 +202,33 @@ func (s *Store) RedirectsFor(_ context.Context, id domain.SightingID) ([]domain.
 		}
 	}
 	return found, nil
+}
+
+// Reserve sets minutes aside for a call, unless that would pass a limit.
+func (s *Store) Reserve(_ context.Context, usage domain.Usage, limits domain.UsageLimits) (bool, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	var today, ever int
+	for _, other := range s.usage {
+		ever += other.Minutes
+		if other.Day.Equal(usage.Day) {
+			today += other.Minutes
+		}
+	}
+	if !limits.Allow(today, ever, usage.Minutes) {
+		return false, nil
+	}
+	s.usage[usage.CallID] = usage
+	return true, nil
+}
+
+// Settle lowers what a call set aside to what it really used.
+func (s *Store) Settle(_ context.Context, callID domain.CallID, minutes int) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if usage, found := s.usage[callID]; found {
+		usage.Minutes = min(usage.Minutes, minutes)
+		s.usage[callID] = usage
+	}
+	return nil
 }
