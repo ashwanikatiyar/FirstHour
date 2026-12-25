@@ -20,8 +20,26 @@ const (
 	RelayInfoOff            = "off"
 )
 
+// How the agent listens and speaks.
+const (
+	RelayInputAny          = "any"
+	RelaySensitivityMedium = "medium"
+	RelayEvents            = "speaker-events tokens-played"
+	RelayParameterCallID   = "callId"
+	RelaySessionFailed     = "failed"
+)
+
+// Twilio's REST API.
+const (
+	TwilioAPIURL           = "https://api.twilio.com"
+	TwilioTimeout          = 10 * time.Second
+	TwilioRingFor          = 25 * time.Second // short enough to miss most voicemail
+	TwilioMaxResponseBytes = 64 << 10
+)
+
 // Limits of the Conversation Relay socket.
 const (
+	RelaySetupTimeout    = 10 * time.Second
 	RelayWriteTimeout    = 5 * time.Second
 	RelayMaxMessageBytes = 64 << 10
 

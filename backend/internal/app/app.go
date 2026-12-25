@@ -13,6 +13,9 @@ import (
 	"github.com/ashwanikatiyar/FirstHour/backend/internal/config"
 	"github.com/ashwanikatiyar/FirstHour/backend/internal/constants"
 	"github.com/ashwanikatiyar/FirstHour/backend/internal/handler"
+	"github.com/ashwanikatiyar/FirstHour/backend/internal/integration/telephony/twilio"
+	"github.com/ashwanikatiyar/FirstHour/backend/internal/middleware"
+	"github.com/ashwanikatiyar/FirstHour/backend/internal/repository/memory"
 	"github.com/ashwanikatiyar/FirstHour/backend/internal/route"
 )
 
@@ -20,16 +23,35 @@ import (
 type App struct {
 	cfg    config.Config
 	log    *slog.Logger
+	engine *Engine
+	voice  *Voice // nil when no phone account is set up
 	router http.Handler
 }
 
+// Option changes how the service is assembled.
+type Option func(*options)
+
+type options struct{ twilioAPI string }
+
+// WithTwilioAPI replaces the address of Twilio's API, for tests.
+func WithTwilioAPI(address string) Option { return func(o *options) { o.twilioAPI = address } }
+
 // New connects every part of the service.
-func New(cfg config.Config, log *slog.Logger) *App {
-	return &App{
-		cfg:    cfg,
-		log:    log,
-		router: route.New(log, route.Handlers{Health: handler.NewHealth(log)}),
+func New(cfg config.Config, log *slog.Logger, changes ...Option) *App {
+	chosen := options{twilioAPI: constants.TwilioAPIURL}
+	for _, change := range changes {
+		change(&chosen)
 	}
+	store := memory.NewStore()
+	app := &App{cfg: cfg, log: log, engine: NewEngine(cfg, log, store)}
+	handlers := route.Handlers{Health: handler.NewHealth(log)}
+	if cfg.Twilio.Enabled() {
+		app.voice = NewVoice(cfg, log, app.engine, store, chosen.twilioAPI)
+		handlers.Twilio = app.voice.Handler()
+		handlers.TwilioOnly = middleware.TwilioOnly(log, cfg.HTTP.PublicURL, twilio.NewVerifier(cfg.Twilio.AuthToken.Reveal()))
+	}
+	app.router = route.New(log, handlers)
+	return app
 }
 
 // Run serves requests until ctx ends, then lets requests in progress finish.
@@ -43,6 +65,13 @@ func (a *App) Run(ctx context.Context) error {
 }
 
 func (a *App) serve(ctx context.Context, listener net.Listener) error {
+	// Calls end after the web server stops, so events outlive ctx until then.
+	a.engine.Start(context.WithoutCancel(ctx))
+	defer a.engine.Stop()
+	if a.voice != nil {
+		defer a.voice.Close()
+	}
+
 	// No write timeout: live map and relay sockets stay open for minutes.
 	server := &http.Server{
 		Handler:           a.router,

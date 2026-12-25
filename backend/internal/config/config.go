@@ -4,9 +4,11 @@ package config
 
 import (
 	"log/slog"
+	"net/url"
 	"time"
 
 	"github.com/ashwanikatiyar/FirstHour/backend/internal/constants"
+	"github.com/ashwanikatiyar/FirstHour/backend/internal/domain"
 )
 
 // Config is every setting the service needs.
@@ -15,6 +17,7 @@ type Config struct {
 	HTTP   HTTP
 	Search Search
 	Call   Call
+	Twilio Twilio
 }
 
 // App holds settings for the process as a whole.
@@ -27,6 +30,9 @@ type App struct {
 // HTTP holds settings for the web server.
 type HTTP struct {
 	Port int
+	// PublicURL is the address the internet reaches this service at. It is nil
+	// when the service only runs locally.
+	PublicURL *url.URL
 }
 
 // Search holds the thresholds that decide what happens to a sighting.
@@ -40,7 +46,22 @@ type Search struct {
 // Call holds settings for live calls.
 type Call struct {
 	UnderstandTimeout time.Duration
+	// MaxLength is the longest one call may last.
+	MaxLength time.Duration
 }
+
+// Twilio holds the phone account.
+type Twilio struct {
+	AccountSID string
+	AuthToken  Secret
+	From       domain.PhoneNumber
+	// Neighbors are the only numbers that may be dialed. Each owner must have
+	// agreed to be called.
+	Neighbors []domain.PhoneNumber
+}
+
+// Enabled reports whether real calls are possible.
+func (t Twilio) Enabled() bool { return t.AuthToken.IsSet() }
 
 // IsProduction reports whether the service runs in production.
 func (a App) IsProduction() bool { return a.Env == constants.AppEnvProduction }
@@ -60,7 +81,8 @@ func Load(lookup Lookup) (Config, error) {
 			ShutdownTimeout: r.duration(constants.EnvShutdownTimeout, constants.DefaultShutdownTimeout),
 		},
 		HTTP: HTTP{
-			Port: r.integer(constants.EnvPort, constants.DefaultPort, 1, 65535),
+			Port:      r.integer(constants.EnvPort, constants.DefaultPort, 1, 65535),
+			PublicURL: r.address(constants.EnvPublicURL),
 		},
 		Search: Search{
 			CheckScore:       r.integer(constants.EnvSightingCheckScore, constants.DefaultSightingCheckScore, 1, 100),
@@ -70,11 +92,19 @@ func Load(lookup Lookup) (Config, error) {
 		},
 		Call: Call{
 			UnderstandTimeout: r.duration(constants.EnvUnderstandTimeout, constants.DefaultUnderstandTimeout),
+			MaxLength:         r.duration(constants.EnvCallMaxLength, constants.DefaultCallMaxLength),
+		},
+		Twilio: Twilio{
+			AccountSID: r.text(constants.EnvTwilioAccountSID, ""),
+			AuthToken:  NewSecret(r.text(constants.EnvTwilioAuthToken, "")),
+			From:       r.phoneNumber(constants.EnvTwilioPhoneNumber),
+			Neighbors:  r.phoneNumbers(constants.EnvCallNeighbors),
 		},
 	}
 	if cfg.Search.ConfirmScore < cfg.Search.CheckScore {
 		r.fail(constants.EnvSightingConfirmScore, "must not be lower than "+constants.EnvSightingCheckScore)
 	}
+	r.together("real calls", constants.EnvPublicURL, constants.EnvTwilioAccountSID, constants.EnvTwilioAuthToken, constants.EnvTwilioPhoneNumber)
 	if err := r.err(); err != nil {
 		return Config{}, err
 	}

@@ -16,6 +16,9 @@ const (
 	redirectCheck     = "One moment, I have news. %s may have just been seen at %s. Could you look there now?"
 	redirectConfirmed = "One moment, I have good news. Two people have now seen %s at %s. Please head there calmly, and call 911 if anyone needs help."
 
+	closed = "Thank you for calling FirstHour. The demo line is resting right now. If someone is missing or in danger, please hang up and call 911."
+	broken = "I'm sorry, FirstHour has a technical problem and has to go. If someone is in danger, please call 911."
+
 	didNotCatch = "Sorry, I missed that. Could you say it once more?"
 )
 
@@ -39,6 +42,12 @@ func (English) Redirect(subject domain.Subject, redirect domain.Redirect) string
 	}
 	return fmt.Sprintf(redirectCheck, subject.Name, redirect.Place)
 }
+
+// Closed is for callers when no calls are taken.
+func (English) Closed() string { return closed }
+
+// Broken is for callers when the agent cannot go on.
+func (English) Broken() string { return broken }
 
 // DidNotCatch asks the caller to repeat themselves.
 func (English) DidNotCatch() string { return didNotCatch }

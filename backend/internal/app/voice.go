@@ -1,0 +1,153 @@
+package app
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"net/url"
+	"sync"
+
+	"github.com/ashwanikatiyar/FirstHour/backend/internal/config"
+	"github.com/ashwanikatiyar/FirstHour/backend/internal/constants"
+	"github.com/ashwanikatiyar/FirstHour/backend/internal/drill"
+	"github.com/ashwanikatiyar/FirstHour/backend/internal/handler"
+	"github.com/ashwanikatiyar/FirstHour/backend/internal/integration/ai/scripted"
+	"github.com/ashwanikatiyar/FirstHour/backend/internal/integration/telephony/twilio"
+	"github.com/ashwanikatiyar/FirstHour/backend/internal/prompt"
+	"github.com/ashwanikatiyar/FirstHour/backend/internal/service"
+	"github.com/ashwanikatiyar/FirstHour/backend/internal/session"
+	"github.com/ashwanikatiyar/FirstHour/backend/internal/shared/socket"
+)
+
+var errStopping = errors.New("the server is stopping")
+
+// CallStore is what real calls need to remember.
+type CallStore interface {
+	service.CallStore
+	service.DrillStore
+}
+
+// Voice runs real phone calls on the engine.
+type Voice struct {
+	log          *slog.Logger
+	settings     handler.TwilioSettings
+	engine       *Engine
+	calls        *service.CallService
+	understander session.Understander
+
+	mu      sync.Mutex
+	stopped bool
+	stop    chan struct{}
+	live    sync.WaitGroup
+}
+
+// NewVoice connects the phone account to the engine. APIURL is where Twilio's
+// API lives, which tests replace.
+func NewVoice(cfg config.Config, log *slog.Logger, engine *Engine, store CallStore, apiURL string) *Voice {
+	phrases := prompt.English{}
+	v := &Voice{
+		log: log, engine: engine, stop: make(chan struct{}), understander: scripted.Understander{},
+		settings: handler.TwilioSettings{
+			AccountSID: cfg.Twilio.AccountSID,
+			RelayURL:   publicAddress(cfg.HTTP.PublicURL, constants.SchemeSecureSocket, constants.PathRelay),
+			EndedURL:   publicAddress(cfg.HTTP.PublicURL, cfg.HTTP.PublicURL.Scheme, constants.PathVoiceEnded),
+			Apologies:  handler.Apologies{Closed: phrases.Closed(), Broken: phrases.Broken()},
+		},
+	}
+	client := twilio.NewClient(twilio.Settings{
+		BaseURL:    apiURL,
+		AccountSID: cfg.Twilio.AccountSID,
+		AuthToken:  cfg.Twilio.AuthToken.Reveal(),
+		From:       cfg.Twilio.From,
+		RelayURL:   v.settings.RelayURL,
+		EndedURL:   v.settings.EndedURL,
+		StatusURL:  publicAddress(cfg.HTTP.PublicURL, cfg.HTTP.PublicURL.Scheme, constants.PathVoiceStatus),
+		MaxLength:  cfg.Call.MaxLength,
+	})
+	drills := service.NewDrillService(store, engine.Events(), drill.Walter, constants.DrillOpenFor)
+	v.calls = service.NewCallService(log, store, drills, client, cfg.Twilio.Neighbors)
+	return v
+}
+
+// Handler answers Twilio's requests.
+func (v *Voice) Handler() *handler.Twilio {
+	return handler.NewTwilio(v.log, v.calls, v, v.settings)
+}
+
+// RunLine holds the conversation on one relay socket, until either side ends it.
+func (v *Voice) RunLine(ctx context.Context, connection socket.Socket) error {
+	if !v.enter() {
+		return errStopping
+	}
+	defer v.live.Done()
+	// Stopping the server ends the conversation but not yet the line, because
+	// closing the line first would drop the caller with an error.
+	lineCtx, closeLine := context.WithCancel(ctx)
+	defer closeLine()
+	ctx, endCall := context.WithCancel(ctx)
+	defer endCall()
+	go func() {
+		select {
+		case <-v.stop:
+			endCall()
+		case <-ctx.Done():
+		}
+	}()
+
+	opening, err := twilio.Introduce(ctx, connection)
+	if err != nil {
+		return err
+	}
+	if opening.AccountSID != v.settings.AccountSID {
+		return fmt.Errorf("%w: another account", twilio.ErrNoSetup)
+	}
+	call, search, err := v.calls.Connect(ctx, opening.CallID, opening.ProviderID)
+	if err != nil {
+		return err
+	}
+
+	line := twilio.NewLine(v.log, connection)
+	live := v.engine.NewSession(call.ID, search, line, v.understander, prompt.English{})
+	line.Connect(live)
+	lineEnded := make(chan error, 1)
+	go func() { lineEnded <- line.Run(lineCtx) }()
+
+	callErr := v.engine.RunCall(ctx, live)
+	// Both fail harmlessly if the caller has already hung up.
+	_ = twilio.Leave(lineCtx, connection)
+	_ = connection.Close()
+	closeLine()
+	if err := errors.Join(callErr, <-lineEnded); err != nil && !errors.Is(err, context.Canceled) {
+		return err
+	}
+	return nil
+}
+
+func (v *Voice) enter() bool {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	if v.stopped {
+		return false
+	}
+	v.live.Add(1)
+	return true
+}
+
+// Close ends every live call and waits until they are over.
+func (v *Voice) Close() {
+	v.mu.Lock()
+	if !v.stopped {
+		v.stopped = true
+		close(v.stop)
+	}
+	v.mu.Unlock()
+	v.live.Wait()
+	v.calls.Wait()
+}
+
+func publicAddress(public *url.URL, scheme, path string) string {
+	address := *public
+	address.Scheme, address.Path = scheme, path
+	return address.String()
+}

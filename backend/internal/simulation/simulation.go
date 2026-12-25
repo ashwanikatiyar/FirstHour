@@ -47,14 +47,8 @@ func Run(ctx context.Context, cfg config.Config, log *slog.Logger, scenario Scen
 		scenario: scenario, engine: engine, started: time.Now(), watch: watch,
 		names: make(map[domain.CallID]string), heard: make(map[domain.CallID]chan struct{}),
 	}
-	search := domain.Search{
-		ID:      domain.SearchID(id.New(constants.IDPrefixSearch)),
-		Subject: scenario.Subject,
-		LastTrusted: domain.Observation{
-			Point: scenario.LastSeen, Place: scenario.LastSeenPlace, At: run.started.Add(-scenario.LastSeenAgo),
-		},
-		IsDrill: true,
-	}
+	search := scenario.Search(run.started)
+	search.ID = domain.SearchID(id.New(constants.IDPrefixSearch))
 	if err := store.SaveSearch(ctx, search); err != nil {
 		return fmt.Errorf("save search: %w", err)
 	}

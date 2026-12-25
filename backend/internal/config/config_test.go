@@ -1,6 +1,7 @@
 package config_test
 
 import (
+	"fmt"
 	"log/slog"
 	"strings"
 	"testing"
@@ -65,5 +66,37 @@ func TestLoadRefusesThresholdsThatContradict(t *testing.T) {
 	}
 	if _, err := config.Load(lookupFrom(map[string]string{"MAX_WALKING_SPEED": "NaN"})); err == nil {
 		t.Error("a walking speed of NaN was accepted")
+	}
+}
+
+func TestPhoneSettingsBelongTogether(t *testing.T) {
+	_, err := config.Load(lookupFrom(map[string]string{"TWILIO_AUTH_TOKEN": "secret-token"}))
+	for _, name := range []string{"PUBLIC_URL", "TWILIO_ACCOUNT_SID", "TWILIO_PHONE_NUMBER"} {
+		if err == nil || !strings.Contains(err.Error(), name) {
+			t.Errorf("a missing %s was not reported: %v", name, err)
+		}
+	}
+	for _, address := range []string{"http://a.example", "https://a.example/path", "https://user@a.example", "a.example"} {
+		if _, err := config.Load(lookupFrom(map[string]string{"PUBLIC_URL": address})); err == nil {
+			t.Errorf("%q was accepted as a public address", address)
+		}
+	}
+}
+
+func TestSecretsAndNumbersAreNeverPrinted(t *testing.T) {
+	cfg, err := config.Load(lookupFrom(map[string]string{
+		"PUBLIC_URL": "https://a.example/", "TWILIO_ACCOUNT_SID": "AC1", "TWILIO_AUTH_TOKEN": "secret-token",
+		"TWILIO_PHONE_NUMBER": "+18165550100", "CALL_NEIGHBORS": "+18165550111, +18165550112",
+	}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !cfg.Twilio.Enabled() || len(cfg.Twilio.Neighbors) != 2 || cfg.HTTP.PublicURL.String() != "https://a.example" {
+		t.Errorf("settings were not read: %+v", cfg)
+	}
+	for _, printed := range []string{fmt.Sprintf("%v", cfg), fmt.Sprintf("%+v", cfg), fmt.Sprintf("%#v", cfg)} {
+		if strings.Contains(printed, "secret-token") || strings.Contains(printed, "816555") {
+			t.Errorf("printing the settings leaks a value: %s", printed)
+		}
 	}
 }

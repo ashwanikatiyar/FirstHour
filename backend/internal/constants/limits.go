@@ -26,3 +26,13 @@ const (
 	SightingCorroborationWindow   = 15 * time.Minute
 	SightingClockTolerance        = time.Minute
 )
+
+// Limits on placing calls.
+const (
+	// OutreachPause keeps to the one call per second that Twilio allows a new
+	// account.
+	OutreachPause = 1100 * time.Millisecond
+
+	// DrillOpenFor is how long people who call in join the same drill.
+	DrillOpenFor = 15 * time.Minute
+)

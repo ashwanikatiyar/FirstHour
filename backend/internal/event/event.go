@@ -16,6 +16,7 @@ type Type string
 
 // Event types.
 const (
+	TypeSearchStarted       Type = constants.EventSearchStarted
 	TypeCallStarted         Type = constants.EventCallStarted
 	TypeCallEnded           Type = constants.EventCallEnded
 	TypeSightingReported    Type = constants.EventSightingReported
@@ -73,6 +74,9 @@ const (
 
 // Payloads.
 type (
+	// SearchStarted means a search or drill began.
+	SearchStarted struct{ Search domain.Search }
+
 	// CallStarted means a call was answered.
 	CallStarted struct{ CallID domain.CallID }
 
@@ -109,6 +113,7 @@ type (
 )
 
 // EventType names each payload.
+func (SearchStarted) EventType() Type       { return TypeSearchStarted }
 func (CallStarted) EventType() Type         { return TypeCallStarted }
 func (CallEnded) EventType() Type           { return TypeCallEnded }
 func (SightingReported) EventType() Type    { return TypeSightingReported }

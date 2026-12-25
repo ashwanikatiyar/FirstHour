@@ -8,6 +8,7 @@ type (
 	CallID     string
 	SightingID string
 	RedirectID string
+	LandmarkID string
 )
 
 // Subject is the missing person, described the way a neighbor would see them.
@@ -28,7 +29,18 @@ type Search struct {
 	ID          SearchID
 	Subject     Subject
 	LastTrusted Observation
-	IsDrill     bool
+	// Landmarks are the places callers can name. A report only counts once it is
+	// tied to one of them, so the AI never has to invent a location.
+	Landmarks []Landmark
+	IsDrill   bool
+	StartedAt time.Time
+}
+
+// Landmark is a place everyone nearby knows.
+type Landmark struct {
+	ID    LandmarkID
+	Name  string
+	Point Point
 }
 
 // Searcher is a neighbor on a live call who agreed to go and look.

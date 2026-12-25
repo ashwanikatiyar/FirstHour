@@ -6,17 +6,15 @@ import (
 	"time"
 
 	"github.com/ashwanikatiyar/FirstHour/backend/internal/domain"
+	"github.com/ashwanikatiyar/FirstHour/backend/internal/drill"
 	"github.com/ashwanikatiyar/FirstHour/backend/internal/integration/ai/scripted"
 )
 
 // Scenario is a practice search.
 type Scenario struct {
-	Subject       domain.Subject
-	LastSeen      domain.Point
-	LastSeenPlace string
-	LastSeenAgo   time.Duration
-	Length        time.Duration
-	Participants  []Participant
+	Search       func(now time.Time) domain.Search
+	Length       time.Duration
+	Participants []Participant
 }
 
 // Participant is one simulated person on a call.
@@ -37,30 +35,17 @@ type Line struct {
 	Answer        scripted.Answer
 }
 
-const metersPerDegree = 111_195 // of latitude
-
-func offset(from domain.Point, northMeters, eastMeters float64) domain.Point {
-	return domain.Point{
-		Latitude:  from.Latitude + northMeters/metersPerDegree,
-		Longitude: from.Longitude + eastMeters/(metersPerDegree*0.777), // at 39 degrees north
-	}
-}
-
 // Walter is the standard practice search. Every person and place is fictional.
 //
 // A baker reports a sighting while a searcher on another call is in the middle
 // of a sentence. A prank report arrives as well, and must move nobody.
 func Walter() Scenario {
-	home := domain.Point{Latitude: 39.0300, Longitude: -94.5800}
-	parkGate := offset(home, 700, 150)
-	library, station := offset(home, 450, 200), offset(home, -600, -300)
+	parkGate := drill.Offset(700, 150)
+	library, station := drill.Offset(450, 200), drill.Offset(-600, -300)
 
 	return Scenario{
-		Subject:       domain.Subject{Name: "Walter", Appearance: "a blue cardigan and white hair"},
-		LastSeen:      home,
-		LastSeenPlace: "home",
-		LastSeenAgo:   20 * time.Minute,
-		Length:        60 * time.Second,
+		Search: drill.Walter,
+		Length: 60 * time.Second,
 		Participants: []Participant{
 			{
 				Name: "Rosa, baker",
@@ -113,7 +98,7 @@ func Walter() Scenario {
 					Answer: scripted.Answer{
 						Reply: "Thank you. I've written that down.",
 						Sighting: &scripted.Report{
-							Place: "the airport", Point: offset(home, 28_000, -9_000), Ago: 2 * time.Minute,
+							Place: "the airport", Point: drill.Offset(28_000, -9_000), Ago: 2 * time.Minute,
 							Appearance: domain.MatchYes, Certainty: domain.CertaintySure,
 						},
 					},

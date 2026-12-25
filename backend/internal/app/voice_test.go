@@ -1,0 +1,286 @@
+package app
+
+import (
+	"context"
+	"crypto/hmac"
+	"crypto/sha1" //nolint:gosec // imitates Twilio's signature
+	"encoding/base64"
+	"encoding/json"
+	"encoding/xml"
+	"io"
+	"log/slog"
+	"maps"
+	"net"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/coder/websocket"
+
+	"github.com/ashwanikatiyar/FirstHour/backend/internal/config"
+	"github.com/ashwanikatiyar/FirstHour/backend/internal/dto/twiml"
+)
+
+const (
+	testAccount = "AC00000000000000000000000000000000"
+	testToken   = "test-token"
+	testPublic  = "https://firsthour.example"
+)
+
+// Each request uses its own connection, so an idle one cannot delay the stop.
+var client = &http.Client{Transport: &http.Transport{DisableKeepAlives: true}}
+
+// world is a running server with a pretend Twilio around it.
+type world struct {
+	t       *testing.T
+	address string
+	stop    func()
+	dialed  chan url.Values // calls the server asked Twilio to place
+}
+
+func startWorld(t *testing.T, settings map[string]string) *world {
+	t.Helper()
+	w := &world{t: t, dialed: make(chan url.Values, 10)}
+	api := httptest.NewServer(http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
+		account, token, _ := r.BasicAuth()
+		if account != testAccount || token != testToken || r.URL.Path != "/2010-04-01/Accounts/"+testAccount+"/Calls.json" {
+			rw.WriteHeader(http.StatusUnauthorized)
+			return
+		}
+		_ = r.ParseForm()
+		w.dialed <- r.PostForm
+		rw.WriteHeader(http.StatusCreated)
+		_, _ = rw.Write([]byte(`{"sid":"CA-outbound"}`))
+	}))
+	t.Cleanup(api.Close)
+
+	values := map[string]string{
+		"PUBLIC_URL": testPublic, "TWILIO_ACCOUNT_SID": testAccount, "TWILIO_AUTH_TOKEN": testToken,
+		"TWILIO_PHONE_NUMBER": "+18165550100", "SHUTDOWN_TIMEOUT": "2s",
+	}
+	maps.Copy(values, settings)
+	cfg, err := config.Load(func(name string) (string, bool) { value, ok := values[name]; return value, ok })
+	if err != nil {
+		t.Fatal(err)
+	}
+	service := New(cfg, slog.New(slog.NewTextHandler(io.Discard, nil)), WithTwilioAPI(api.URL))
+	listener, err := (&net.ListenConfig{}).Listen(t.Context(), "tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	w.address = listener.Addr().String()
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan error, 1)
+	go func() { done <- service.serve(ctx, listener) }()
+	w.stop = func() {
+		cancel()
+		select {
+		case err := <-done:
+			if err != nil {
+				t.Errorf("serve() error = %v", err)
+			}
+			done <- nil
+		case <-time.After(10 * time.Second):
+			t.Error("the server did not stop")
+		}
+	}
+	t.Cleanup(w.stop)
+	return w
+}
+
+func sign(address string, form url.Values) string {
+	for _, name := range slices.Sorted(maps.Keys(form)) {
+		address += name + form.Get(name)
+	}
+	mac := hmac.New(sha1.New, []byte(testToken))
+	mac.Write([]byte(address))
+	return base64.StdEncoding.EncodeToString(mac.Sum(nil))
+}
+
+// webhook sends a signed request the way Twilio does.
+func (w *world) webhook(path string, form url.Values) (int, twiml.Response) {
+	w.t.Helper()
+	form.Set("AccountSid", testAccount)
+	request, err := http.NewRequestWithContext(w.t.Context(), http.MethodPost, "http://"+w.address+path, strings.NewReader(form.Encode()))
+	if err != nil {
+		w.t.Fatal(err)
+	}
+	request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	request.Header.Set("X-Twilio-Signature", sign(testPublic+path, form))
+	response, err := client.Do(request)
+	if err != nil {
+		w.t.Fatal(err)
+	}
+	defer func() { _ = response.Body.Close() }()
+	var answer twiml.Response
+	if body, _ := io.ReadAll(response.Body); len(body) > 0 && response.StatusCode == http.StatusOK {
+		if err := xml.Unmarshal(body, &answer); err != nil {
+			w.t.Fatalf("not TwiML: %q", body)
+		}
+	}
+	return response.StatusCode, answer
+}
+
+// phone is Twilio's end of a relay socket.
+type phone struct {
+	t    *testing.T
+	conn *websocket.Conn
+}
+
+func (w *world) openRelay(callSID, callID string) *phone {
+	w.t.Helper()
+	conn, response, err := websocket.Dial(w.t.Context(), "ws://"+w.address+"/twilio/relay", &websocket.DialOptions{
+		HTTPHeader: http.Header{"X-Twilio-Signature": {sign("wss://firsthour.example/twilio/relay", nil)}},
+	})
+	if err != nil {
+		w.t.Fatalf("open relay: %v", err)
+	}
+	if response.Body != nil {
+		_ = response.Body.Close()
+	}
+	w.t.Cleanup(func() { _ = conn.CloseNow() })
+	p := &phone{t: w.t, conn: conn}
+	p.send(map[string]any{
+		"type": "setup", "accountSid": testAccount, "callSid": callSID, "customParameters": map[string]string{"callId": callID},
+	})
+	return p
+}
+
+func (p *phone) send(message any) {
+	p.t.Helper()
+	data, err := json.Marshal(message)
+	if err != nil {
+		p.t.Fatal(err)
+	}
+	if err := p.conn.Write(p.t.Context(), websocket.MessageText, data); err != nil {
+		p.t.Fatalf("send: %v", err)
+	}
+}
+
+// receive returns the next message, or nil once the server closes the socket.
+func (p *phone) receive() map[string]any {
+	p.t.Helper()
+	ctx, cancel := context.WithTimeout(p.t.Context(), 5*time.Second)
+	defer cancel()
+	_, data, err := p.conn.Read(ctx)
+	if websocket.CloseStatus(err) != -1 {
+		return nil
+	}
+	if err != nil {
+		p.t.Fatalf("receive: %v", err)
+	}
+	var message map[string]any
+	if err := json.Unmarshal(data, &message); err != nil {
+		p.t.Fatal(err)
+	}
+	return message
+}
+
+func callIDFrom(t *testing.T, answer twiml.Response) string {
+	t.Helper()
+	if answer.Connect == nil || len(answer.Connect.Relay.Parameters) != 1 {
+		t.Fatalf("the call was not connected to the agent: %+v", answer)
+	}
+	return answer.Connect.Relay.Parameters[0].Value
+}
+
+func TestInboundCallTalksToTheAgent(t *testing.T) {
+	w := startWorld(t, nil)
+	status, answer := w.webhook("/twilio/voice/inbound", url.Values{"CallSid": {"CA-1"}})
+	callID := callIDFrom(t, answer)
+	if status != http.StatusOK || answer.Connect.Relay.URL != "wss://firsthour.example/twilio/relay" ||
+		answer.Connect.Action != "https://firsthour.example/twilio/voice/relay-ended" {
+		t.Errorf("status %d, instructions %+v", status, answer.Connect)
+	}
+	if _, again := w.webhook("/twilio/voice/inbound", url.Values{"CallSid": {"CA-1"}}); callIDFrom(t, again) != callID {
+		t.Error("a repeated webhook made a second call")
+	}
+
+	first := w.openRelay("CA-1", callID).receive()
+	if text, _ := first["token"].(string); !strings.Contains(text, "AI assistant") || !strings.Contains(text, "practice drill") {
+		t.Errorf("opening = %v, want it to say it is an AI and this is a drill", first)
+	}
+	if _, after := w.webhook("/twilio/voice/relay-ended", url.Values{"CallSid": {"CA-1"}, "SessionStatus": {"ended"}}); after.Hangup == nil || after.Say != "" {
+		t.Errorf("after the agent left: %+v", after)
+	}
+	if _, after := w.webhook("/twilio/voice/relay-ended", url.Values{"CallSid": {"CA-1"}, "SessionStatus": {"failed"}}); after.Hangup == nil || after.Say == "" {
+		t.Errorf("after a failure: %+v, want an apology", after)
+	}
+}
+
+func TestRelayRefusesACallItDoesNotKnow(t *testing.T) {
+	w := startWorld(t, nil)
+	_, answer := w.webhook("/twilio/voice/inbound", url.Values{"CallSid": {"CA-1"}})
+	for name, p := range map[string]*phone{
+		"unknown call":         w.openRelay("CA-1", "call_guess"),
+		"another phone's call": w.openRelay("CA-2", callIDFrom(t, answer)),
+	} {
+		if message := p.receive(); message != nil {
+			t.Errorf("%s: the agent said %v", name, message)
+		}
+	}
+}
+
+func TestUnsignedRequestsAreRefused(t *testing.T) {
+	w := startWorld(t, nil)
+	for method, path := range map[string]string{http.MethodPost: "/twilio/voice/inbound", http.MethodGet: "/twilio/relay"} {
+		request, err := http.NewRequestWithContext(t.Context(), method, "http://"+w.address+path, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		response, err := client.Do(request)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_ = response.Body.Close()
+		if response.StatusCode != http.StatusForbidden {
+			t.Errorf("%s: status = %d, want 403", path, response.StatusCode)
+		}
+	}
+}
+
+func TestANewDrillCallsTheNeighborsOnce(t *testing.T) {
+	w := startWorld(t, map[string]string{"CALL_NEIGHBORS": "+18165550111"})
+	w.webhook("/twilio/voice/inbound", url.Values{"CallSid": {"CA-1"}})
+	w.webhook("/twilio/voice/inbound", url.Values{"CallSid": {"CA-2"}}) // joins the same drill
+
+	var call url.Values
+	select {
+	case call = <-w.dialed:
+	case <-time.After(5 * time.Second):
+		t.Fatal("nobody was called")
+	}
+	if call.Get("To") != "+18165550111" || call.Get("From") != "+18165550100" || call.Get("TimeLimit") != "300" {
+		t.Errorf("call = %v", call)
+	}
+	var instructions twiml.Response
+	if err := xml.Unmarshal([]byte(call.Get("Twiml")), &instructions); err != nil {
+		t.Fatal(err)
+	}
+	if opening := w.openRelay("CA-outbound", callIDFrom(t, instructions)).receive(); opening["type"] != "text" {
+		t.Errorf("the neighbor heard %v", opening)
+	}
+	select {
+	case second := <-w.dialed:
+		t.Errorf("an extra call was placed: %v", second)
+	case <-time.After(100 * time.Millisecond):
+	}
+}
+
+func TestStoppingTheServerEndsLiveCalls(t *testing.T) {
+	w := startWorld(t, nil)
+	_, answer := w.webhook("/twilio/voice/inbound", url.Values{"CallSid": {"CA-1"}})
+	p := w.openRelay("CA-1", callIDFrom(t, answer))
+	p.receive() // the opening
+	stopped := make(chan struct{})
+	go func() { defer close(stopped); w.stop() }()
+	if message := p.receive(); message["type"] != "end" {
+		t.Errorf("last message = %v, want end", message)
+	}
+	_ = p.receive()
+	<-stopped
+}

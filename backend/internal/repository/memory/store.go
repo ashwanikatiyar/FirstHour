@@ -5,6 +5,7 @@ import (
 	"context"
 	"slices"
 	"sync"
+	"time"
 
 	"github.com/ashwanikatiyar/FirstHour/backend/internal/domain"
 	"github.com/ashwanikatiyar/FirstHour/backend/internal/service"
@@ -18,6 +19,7 @@ type Store struct {
 	searchers map[domain.SearchID][]domain.Searcher
 	sightings []scored
 	redirects []domain.Redirect
+	calls     map[domain.CallID]domain.Call
 }
 
 type scored struct {
@@ -29,6 +31,8 @@ var (
 	_ service.SightingStore = (*Store)(nil)
 	_ service.RedirectStore = (*Store)(nil)
 	_ service.RosterStore   = (*Store)(nil)
+	_ service.DrillStore    = (*Store)(nil)
+	_ service.CallStore     = (*Store)(nil)
 )
 
 // NewStore returns an empty store.
@@ -36,6 +40,7 @@ func NewStore() *Store {
 	return &Store{
 		searches:  make(map[domain.SearchID]domain.Search),
 		searchers: make(map[domain.SearchID][]domain.Searcher),
+		calls:     make(map[domain.CallID]domain.Call),
 	}
 }
 
@@ -56,6 +61,50 @@ func (s *Store) Search(_ context.Context, id domain.SearchID) (domain.Search, er
 		return domain.Search{}, apperror.New(apperror.CodeNotFound, "This search does not exist or has ended.")
 	}
 	return search, nil
+}
+
+// LatestDrill returns the newest drill that began after the given time.
+func (s *Store) LatestDrill(_ context.Context, after time.Time) (domain.Search, bool, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	var latest domain.Search
+	for _, search := range s.searches {
+		if search.IsDrill && search.StartedAt.After(after) && search.StartedAt.After(latest.StartedAt) {
+			latest = search
+		}
+	}
+	return latest, latest.ID != "", nil
+}
+
+// SaveCall adds or replaces a call.
+func (s *Store) SaveCall(_ context.Context, call domain.Call) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.calls[call.ID] = call
+	return nil
+}
+
+// Call returns one call.
+func (s *Store) Call(_ context.Context, id domain.CallID) (domain.Call, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	call, found := s.calls[id]
+	if !found {
+		return domain.Call{}, apperror.New(apperror.CodeNotFound, "This call does not exist.")
+	}
+	return call, nil
+}
+
+// CallByProvider returns the call the phone company knows by this name.
+func (s *Store) CallByProvider(_ context.Context, providerID string) (domain.Call, bool, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	for _, call := range s.calls {
+		if call.ProviderID == providerID {
+			return call, true, nil
+		}
+	}
+	return domain.Call{}, false, nil
 }
 
 // SetLastTrusted moves the place the search works from.

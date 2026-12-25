@@ -3,6 +3,7 @@ package constants
 // Event names. They are part of the live map contract, so they never change
 // meaning once released.
 const (
+	EventSearchStarted       = "search.started"
 	EventCallStarted         = "call.started"
 	EventCallEnded           = "call.ended"
 	EventSightingReported    = "sighting.reported"

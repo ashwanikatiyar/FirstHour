@@ -16,9 +16,18 @@ func WriteJSON(w http.ResponseWriter, status int, body any) error {
 		http.Error(w, http.StatusText(http.StatusInternalServerError), http.StatusInternalServerError)
 		return err
 	}
-	w.Header().Set(constants.HeaderContentType, constants.ContentTypeJSON)
+	return write(w, status, constants.ContentTypeJSON, append(encoded, '\n'))
+}
+
+// WriteXML sends a body that is already encoded as XML.
+func WriteXML(w http.ResponseWriter, status int, body []byte) error {
+	return write(w, status, constants.ContentTypeXML, body)
+}
+
+func write(w http.ResponseWriter, status int, contentType string, body []byte) error {
+	w.Header().Set(constants.HeaderContentType, contentType)
 	w.Header().Set(constants.HeaderCacheControl, constants.CacheControlNoStore)
 	w.WriteHeader(status)
-	_, err = w.Write(append(encoded, '\n'))
+	_, err := w.Write(body)
 	return err
 }

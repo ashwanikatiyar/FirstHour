@@ -1,0 +1,80 @@
+// Package twiml defines the instructions sent to Twilio about a call.
+package twiml
+
+import (
+	"encoding/xml"
+	"fmt"
+
+	"github.com/ashwanikatiyar/FirstHour/backend/internal/constants"
+)
+
+type (
+	// Response is a list of instructions.
+	Response struct {
+		XMLName xml.Name `xml:"Response"`
+		Say     string   `xml:"Say,omitempty"`
+		Connect *Connect `xml:"Connect,omitempty"`
+		Hangup  *Hangup  `xml:"Hangup,omitempty"`
+	}
+
+	// Connect joins the call to the agent. Action is called when the agent leaves.
+	Connect struct {
+		Action string `xml:"action,attr"`
+		Relay  Relay  `xml:"ConversationRelay"`
+	}
+
+	// Relay describes how the agent listens and speaks.
+	Relay struct {
+		URL                  string      `xml:"url,attr"`
+		Interruptible        string      `xml:"interruptible,attr"`
+		InterruptSensitivity string      `xml:"interruptSensitivity,attr"`
+		IgnoreBackchannel    bool        `xml:"ignoreBackchannel,attr"`
+		ReportInput          string      `xml:"reportInputDuringAgentSpeech,attr"`
+		TurnDetection        bool        `xml:"turnDetection,attr"`
+		PartialPrompts       bool        `xml:"partialPrompts,attr"`
+		Preemptible          bool        `xml:"preemptible,attr"`
+		Events               string      `xml:"events,attr"`
+		Parameters           []Parameter `xml:"Parameter"`
+	}
+
+	// Parameter is passed to the relay socket.
+	Parameter struct {
+		Name  string `xml:"name,attr"`
+		Value string `xml:"value,attr"`
+	}
+
+	// Hangup ends the call.
+	Hangup struct{}
+)
+
+// ConnectAgent connects a call to the agent. CallID comes back on the socket.
+func ConnectAgent(relayURL, endedURL, callID string) Response {
+	return Response{Connect: &Connect{
+		Action: endedURL,
+		Relay: Relay{
+			URL: relayURL,
+			// Callers may interrupt, but "uh-huh" or a cough should not.
+			Interruptible:        constants.RelayInputAny,
+			InterruptSensitivity: constants.RelaySensitivityMedium,
+			IgnoreBackchannel:    true,
+			ReportInput:          constants.RelayInputAny,
+			TurnDetection:        true,
+			PartialPrompts:       true,
+			Preemptible:          true,
+			Events:               constants.RelayEvents,
+			Parameters:           []Parameter{{Name: constants.RelayParameterCallID, Value: callID}},
+		},
+	}}
+}
+
+// Goodbye says something, if there is anything to say, and hangs up.
+func Goodbye(words string) Response { return Response{Say: words, Hangup: &Hangup{}} }
+
+// Encode writes the instructions as XML.
+func (r Response) Encode() ([]byte, error) {
+	body, err := xml.Marshal(r)
+	if err != nil {
+		return nil, fmt.Errorf("encode TwiML: %w", err)
+	}
+	return append([]byte(xml.Header), body...), nil
+}

@@ -4,10 +4,13 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net/url"
 	"slices"
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/ashwanikatiyar/FirstHour/backend/internal/domain"
 )
 
 // reader converts raw variables to typed values and collects every problem.
@@ -62,6 +65,65 @@ func (r *reader) duration(name, fallback string) time.Duration {
 		return 0
 	}
 	return value
+}
+
+// address reads an optional https address without a path.
+func (r *reader) address(name string) *url.URL {
+	value := r.text(name, "")
+	if value == "" {
+		return nil
+	}
+	address, err := url.Parse(strings.TrimSuffix(value, "/"))
+	if err != nil || address.Scheme != "https" || address.Host == "" || address.Path != "" || address.RawQuery != "" || address.User != nil {
+		r.fail(name, "must be an address such as https://firsthour.example, without a path")
+		return nil
+	}
+	return address
+}
+
+func (r *reader) phoneNumber(name string) domain.PhoneNumber {
+	numbers := r.phoneNumbers(name)
+	if len(numbers) > 1 {
+		r.fail(name, "must be a single phone number")
+	}
+	if len(numbers) == 0 {
+		return domain.PhoneNumber{}
+	}
+	return numbers[0]
+}
+
+// phoneNumbers reads an optional list separated by commas.
+func (r *reader) phoneNumbers(name string) []domain.PhoneNumber {
+	value := r.text(name, "")
+	if value == "" {
+		return nil
+	}
+	var numbers []domain.PhoneNumber
+	for text := range strings.SplitSeq(value, ",") {
+		number, ok := domain.ParsePhoneNumber(strings.TrimSpace(text))
+		if !ok {
+			r.fail(name, "must use the international form, such as +18165550123")
+			return nil
+		}
+		numbers = append(numbers, number)
+	}
+	return numbers
+}
+
+// together requires settings that only make sense as a group: all or none.
+func (r *reader) together(purpose string, names ...string) {
+	var missing []string
+	for _, name := range names {
+		if r.text(name, "") == "" {
+			missing = append(missing, name)
+		}
+	}
+	if len(missing) == len(names) {
+		return
+	}
+	for _, name := range missing {
+		r.fail(name, "is needed for "+purpose)
+	}
 }
 
 func (r *reader) logLevel(name, fallback string) slog.Level {

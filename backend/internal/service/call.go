@@ -1,0 +1,133 @@
+package service
+
+import (
+	"context"
+	"fmt"
+	"log/slog"
+	"sync"
+	"time"
+
+	"github.com/ashwanikatiyar/FirstHour/backend/internal/constants"
+	"github.com/ashwanikatiyar/FirstHour/backend/internal/domain"
+	"github.com/ashwanikatiyar/FirstHour/backend/internal/shared/apperror"
+	"github.com/ashwanikatiyar/FirstHour/backend/internal/shared/id"
+)
+
+// CallStore is what the call service needs to remember.
+type CallStore interface {
+	Search(ctx context.Context, id domain.SearchID) (domain.Search, error)
+	SaveCall(ctx context.Context, call domain.Call) error
+	Call(ctx context.Context, id domain.CallID) (domain.Call, error)
+	CallByProvider(ctx context.Context, providerID string) (domain.Call, bool, error)
+}
+
+// Dialer places a call. It returns the phone company's name for it as soon as
+// the call is on its way, not once somebody answers.
+type Dialer interface {
+	Dial(ctx context.Context, callID domain.CallID, to domain.PhoneNumber) (providerID string, err error)
+}
+
+// CallService connects phone calls to searches.
+type CallService struct {
+	log    *slog.Logger
+	store  CallStore
+	drills *DrillService
+	dialer Dialer
+	// neighbors are the only numbers that may ever be dialed.
+	neighbors []domain.PhoneNumber
+
+	answering sync.Mutex // the phone company may announce one call twice
+	dialing   sync.WaitGroup
+}
+
+// NewCallService builds the service. Every number in neighbors must have agreed
+// to be called.
+func NewCallService(log *slog.Logger, store CallStore, drills *DrillService, dialer Dialer, neighbors []domain.PhoneNumber) *CallService {
+	return &CallService{log: log, store: store, drills: drills, dialer: dialer, neighbors: neighbors}
+}
+
+// Answer connects an incoming call to the open drill. A new drill also calls
+// the neighbors.
+func (s *CallService) Answer(ctx context.Context, providerID string) (domain.Call, error) {
+	s.answering.Lock()
+	defer s.answering.Unlock()
+
+	known, found, err := s.store.CallByProvider(ctx, providerID)
+	if err != nil {
+		return domain.Call{}, fmt.Errorf("find call: %w", err)
+	}
+	if found {
+		return known, nil
+	}
+	search, started, err := s.drills.Join(ctx)
+	if err != nil {
+		return domain.Call{}, err
+	}
+	call, err := s.newCall(ctx, search.ID, domain.DirectionInbound, providerID)
+	if err != nil {
+		return domain.Call{}, err
+	}
+	if started && len(s.neighbors) > 0 {
+		// The caller must not wait for this, so it outlives their request.
+		s.dialing.Go(func() { s.callNeighbors(context.WithoutCancel(ctx), search.ID) })
+	}
+	return call, nil
+}
+
+// Connect finds the call and search behind a line that has just opened.
+func (s *CallService) Connect(ctx context.Context, callID domain.CallID, providerID string) (domain.Call, domain.Search, error) {
+	call, err := s.store.Call(ctx, callID)
+	if err != nil {
+		return domain.Call{}, domain.Search{}, fmt.Errorf("load call: %w", err)
+	}
+	if call.ProviderID == "" { // answered before the phone company told us its name
+		call.ProviderID = providerID
+	}
+	if call.ProviderID != providerID {
+		return domain.Call{}, domain.Search{}, apperror.New(apperror.CodeForbidden, "This line belongs to another call.")
+	}
+	search, err := s.store.Search(ctx, call.SearchID)
+	if err != nil {
+		return domain.Call{}, domain.Search{}, fmt.Errorf("load search: %w", err)
+	}
+	return call, search, nil
+}
+
+// Wait returns once no more numbers are being dialed.
+func (s *CallService) Wait() { s.dialing.Wait() }
+
+// callNeighbors dials everyone in turn. One number that fails does not stop the
+// others.
+func (s *CallService) callNeighbors(ctx context.Context, searchID domain.SearchID) {
+	for i, number := range s.neighbors {
+		if i > 0 {
+			time.Sleep(constants.OutreachPause)
+		}
+		if err := s.dial(ctx, searchID, number); err != nil {
+			s.log.ErrorContext(ctx, "could not call a neighbor", slog.Any("number", number), slog.Any(constants.LogKeyError, err))
+		}
+	}
+}
+
+func (s *CallService) dial(ctx context.Context, searchID domain.SearchID, number domain.PhoneNumber) error {
+	call, err := s.newCall(ctx, searchID, domain.DirectionOutbound, "")
+	if err != nil {
+		return err
+	}
+	call.ProviderID, err = s.dialer.Dial(ctx, call.ID, number)
+	if err != nil {
+		return fmt.Errorf("dial: %w", err)
+	}
+	return s.store.SaveCall(ctx, call)
+}
+
+func (s *CallService) newCall(ctx context.Context, searchID domain.SearchID, direction domain.Direction, providerID string) (domain.Call, error) {
+	call := domain.Call{
+		ID:       domain.CallID(id.New(constants.IDPrefixCall)),
+		SearchID: searchID, Direction: direction, ProviderID: providerID, CreatedAt: time.Now(),
+	}
+	if err := s.store.SaveCall(ctx, call); err != nil {
+		return domain.Call{}, fmt.Errorf("save call: %w", err)
+	}
+	return call, nil
+}

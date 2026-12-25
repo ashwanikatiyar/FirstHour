@@ -8,6 +8,18 @@ import "time"
 const (
 	RouteLiveness  = "GET /healthz"
 	RouteReadiness = "GET /readyz"
+
+	RouteVoiceInbound = "POST " + PathVoiceInbound
+	RouteVoiceEnded   = "POST " + PathVoiceEnded
+	RouteRelay        = "GET " + PathRelay
+)
+
+// Paths Twilio is told to use.
+const (
+	PathVoiceInbound = "/twilio/voice/inbound"
+	PathVoiceEnded   = "/twilio/voice/relay-ended"
+	PathVoiceStatus  = "/twilio/voice/status"
+	PathRelay        = "/twilio/relay"
 )
 
 // HTTP header names and values.
@@ -20,6 +32,8 @@ const (
 	HeaderUpgrade             = "Upgrade"
 	HeaderTwilioSignature     = "X-Twilio-Signature"
 	ContentTypeJSON           = "application/json; charset=utf-8"
+	ContentTypeXML            = "text/xml; charset=utf-8"
+	ContentTypeForm           = "application/x-www-form-urlencoded"
 	ContentTypeOptionsNoSniff = "nosniff"
 	ReferrerPolicyNone        = "no-referrer"
 	CacheControlNoStore       = "no-store"
