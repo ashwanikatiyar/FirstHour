@@ -49,6 +49,7 @@ type Session struct {
 	agent      activity  // the agent is talking, or is about to
 	turn       int       // counts what the caller said, to spot a late reply
 	voiceHeard bool      // the agent's latest words have begun to play
+	held       string    // a reply that waits to see if the caller says more
 	current    *delivery // the redirect being said now
 	pending    *delivery // the redirect waiting for its moment
 	lastHeard  *domain.Redirect
@@ -132,7 +133,9 @@ func (s *Session) handle(ctx context.Context, received message) error {
 	switch m := received.(type) {
 	case CallerStartedSpeaking:
 		s.caller.start()
-		s.thinking.stop() // a reply to the earlier sentence is now too late
+	case CallerWentQuiet:
+		s.caller.stop()
+		return s.resume(ctx)
 	case CallerInterrupted:
 		s.onInterrupted(ctx, m.Heard)
 	case CallerFinishedTurn:
@@ -195,6 +198,7 @@ func (s *Session) speakPending(ctx context.Context) error {
 func (s *Session) onCallerFinished(ctx context.Context, text string) {
 	s.caller.stop()
 	s.thinking.start()
+	s.held = "" // the caller has moved on
 	s.turn++
 	turn := Turn{
 		Search: s.search, CallID: s.callID, Text: text,
@@ -218,16 +222,23 @@ func (s *Session) onUnderstood(ctx context.Context, m understood) error {
 		s.publish(ctx, event.SightingReported{Sighting: s.sighting(*facts)})
 	}
 
-	// If the caller has already started a new sentence, this reply is too late
-	// to say. What they reported still counts.
-	if m.turn != s.turn || !s.thinking.active {
-		return nil
+	if m.turn != s.turn {
+		return nil // the caller has said something newer; what they reported still counts
 	}
 	s.thinking.stop()
-	if reply != "" {
-		return s.say(ctx, reply, false)
+	s.held = reply
+	return s.resume(ctx)
+}
+
+// resume says whatever was waiting for the caller: first the reply to what they
+// said, then any redirect.
+func (s *Session) resume(ctx context.Context) error {
+	if s.held == "" || s.caller.active || s.thinking.active {
+		return s.speakPending(ctx)
 	}
-	return s.speakPending(ctx)
+	reply := s.held
+	s.held = ""
+	return s.say(ctx, reply, false)
 }
 
 func (s *Session) onInterrupted(ctx context.Context, heard string) {
@@ -286,7 +297,7 @@ func (s *Session) onDeadline(ctx context.Context) error {
 			s.current = nil
 		}
 	}
-	return s.speakPending(ctx)
+	return s.resume(ctx)
 }
 
 func (s *Session) activities() []*activity {

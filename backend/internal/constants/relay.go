@@ -1,0 +1,36 @@
+package constants
+
+import "time"
+
+// Message types on the Conversation Relay socket.
+const (
+	RelayTypeSetup     = "setup"
+	RelayTypePrompt    = "prompt"
+	RelayTypeInterrupt = "interrupt"
+	RelayTypeInfo      = "info"
+	RelayTypeDTMF      = "dtmf"
+	RelayTypeError     = "error"
+	RelayTypeText      = "text"
+	RelayTypeEnd       = "end"
+
+	RelayInfoAgentSpeaking  = "agentSpeaking"
+	RelayInfoClientSpeaking = "clientSpeaking"
+	RelayInfoTokensPlayed   = "tokensPlayed"
+	RelayInfoOn             = "on"
+	RelayInfoOff            = "off"
+)
+
+// Limits of the Conversation Relay socket.
+const (
+	RelayWriteTimeout    = 5 * time.Second
+	RelayMaxMessageBytes = 64 << 10
+
+	// RelaySettleAfter is how long to wait, after the agent's voice stops, for
+	// Twilio to say that it was cut off. On real calls that takes 1 to 3 ms.
+	RelaySettleAfter = 100 * time.Millisecond
+
+	// RelayQuietAfter is how long a caller may be silent before a sound that
+	// produced no words is treated as noise. It must be longer than Twilio takes
+	// to report the end of a turn.
+	RelayQuietAfter = 3 * time.Second
+)

@@ -345,6 +345,32 @@ func TestSightingCountsEvenIfTheCallerTalksOn(t *testing.T) {
 	})
 }
 
+func TestNoiseDoesNotSwallowTheReply(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		c := afterOpening(t)
+		c.notify(session.CallerFinishedTurn{Text: "hello"}, session.CallerStartedSpeaking{}) // a cough
+		time.Sleep(thinkTime)
+		synctest.Wait()
+		c.expectSaid() // it might be a new sentence, so the agent waits
+		c.notify(session.CallerWentQuiet{})
+		c.expectSaid("okay")
+		c.hangUp()
+	})
+}
+
+func TestReplyIsDroppedWhenTheCallerSaysMore(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		c := afterOpening(t)
+		c.notify(session.CallerFinishedTurn{Text: "hello"}, session.CallerStartedSpeaking{})
+		time.Sleep(thinkTime)
+		c.notify(session.CallerFinishedTurn{Text: "saw him by the bench"})
+		time.Sleep(thinkTime)
+		synctest.Wait()
+		c.expectSaid("thanks") // one answer, to the latest sentence
+		c.hangUp()
+	})
+}
+
 func TestSlowUnderstandingGetsAFixedReply(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		c := afterOpening(t)

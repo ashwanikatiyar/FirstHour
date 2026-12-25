@@ -16,6 +16,10 @@ type (
 	// CallerFinishedTurn means the caller stopped and this is what they said.
 	CallerFinishedTurn struct{ Text string }
 
+	// CallerWentQuiet means a sound from the caller led to no words, such as a
+	// cough or a passing car.
+	CallerWentQuiet struct{}
+
 	// CallerInterrupted means the caller talked over the agent. Heard is the
 	// part of the agent's words that was said before that.
 	CallerInterrupted struct{ Heard string }
@@ -43,6 +47,7 @@ type (
 func (CallerStartedSpeaking) message() {}
 func (CallerFinishedTurn) message()    {}
 func (CallerInterrupted) message()     {}
+func (CallerWentQuiet) message()       {}
 func (AgentStartedSpeaking) message()  {}
 func (AgentFinishedSpeaking) message() {}
 func (HungUp) message()                {}
