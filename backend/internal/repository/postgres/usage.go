@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"time"
 
 	"github.com/ashwanikatiyar/FirstHour/backend/internal/domain"
 	"github.com/ashwanikatiyar/FirstHour/backend/internal/service"
@@ -19,11 +20,9 @@ func (d *DB) Reserve(ctx context.Context, usage domain.Usage, limits domain.Usag
 		if _, err := tx.ExecContext(ctx, `SELECT pg_advisory_xact_lock($1)`, lockUsage); err != nil {
 			return fmt.Errorf("wait for other calls: %w", err)
 		}
-		var today, ever int
-		if err := tx.QueryRowContext(ctx, `
-			SELECT coalesce(sum(minutes) FILTER (WHERE day = $1), 0), coalesce(sum(minutes), 0)
-			FROM call_usage`, usage.Day).Scan(&today, &ever); err != nil {
-			return fmt.Errorf("count minutes: %w", err)
+		today, ever, err := used(ctx, tx, usage.Day)
+		if err != nil {
+			return err
 		}
 		if allowed = limits.Allow(today, ever, usage.Minutes); !allowed {
 			return nil
@@ -35,6 +34,23 @@ func (d *DB) Reserve(ctx context.Context, usage domain.Usage, limits domain.Usag
 		return nil
 	})
 	return allowed && err == nil, err
+}
+
+// Used returns the minutes counted on one day and ever.
+func (d *DB) Used(ctx context.Context, day time.Time) (today, ever int, err error) {
+	return used(ctx, d.pool, day)
+}
+
+func used(ctx context.Context, db interface {
+	QueryRowContext(ctx context.Context, query string, values ...any) *sql.Row
+}, day time.Time) (today, ever int, err error) {
+	err = db.QueryRowContext(ctx, `
+		SELECT coalesce(sum(minutes) FILTER (WHERE day = $1), 0), coalesce(sum(minutes), 0)
+		FROM call_usage`, day).Scan(&today, &ever)
+	if err != nil {
+		return 0, 0, fmt.Errorf("count minutes: %w", err)
+	}
+	return today, ever, nil
 }
 
 // Settle lowers what a call set aside to what it really used.

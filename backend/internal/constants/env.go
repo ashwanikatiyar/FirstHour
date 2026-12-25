@@ -17,6 +17,8 @@ const (
 	EnvCallDailyMinutes     = "CALL_DAILY_MINUTES"
 	EnvCallTotalMinutes     = "CALL_TOTAL_MINUTES"
 
+	EnvWebsiteURL        = "WEBSITE_URL"
+	EnvProxies           = "PROXIES"
 	EnvPublicURL         = "PUBLIC_URL"
 	EnvTwilioAccountSID  = "TWILIO_ACCOUNT_SID"
 	EnvTwilioAuthToken   = "TWILIO_AUTH_TOKEN" //nolint:gosec // the name of a setting, not a secret
@@ -49,6 +51,7 @@ const (
 	DefaultMaxWalkingSpeed      = 1.8 // meters per second, a brisk walk
 	DefaultRedirectLifetime     = "45s"
 	DefaultUnderstandTimeout    = "4s"
+	DefaultWebsiteURL           = "http://localhost:3000"
 	DefaultAIBaseURL            = "https://api.tokenfactory.nebius.com/v1"
 	DefaultCallMaxLength        = "5m"
 	DefaultCallDailyMinutes     = 15

@@ -9,7 +9,14 @@ const (
 	RouteLiveness  = "GET /healthz"
 	RouteReadiness = "GET /readyz"
 
+	RouteAPIOptions  = "OPTIONS /api/v1/"
+	RouteDrillCreate = "POST /api/v1/drills"
+	RoutePhone       = "GET /api/v1/phone"
+	RouteWatch       = "GET /ws/v1/searches/{id}"
+	PathValueID      = "id"
+
 	RouteVoiceInbound = "POST " + PathVoiceInbound
+	RouteVoiceCode    = "POST " + PathVoiceCode
 	RouteVoiceEnded   = "POST " + PathVoiceEnded
 	RouteVoiceStatus  = "POST " + PathVoiceStatus
 	RouteRelay        = "GET " + PathRelay
@@ -18,6 +25,7 @@ const (
 // Paths Twilio is told to use.
 const (
 	PathVoiceInbound = "/twilio/voice/inbound"
+	PathVoiceCode    = "/twilio/voice/code"
 	PathVoiceEnded   = "/twilio/voice/relay-ended"
 	PathVoiceStatus  = "/twilio/voice/status"
 	PathRelay        = "/twilio/relay"
@@ -32,6 +40,16 @@ const (
 	HeaderCacheControl        = "Cache-Control"
 	HeaderAuthorization       = "Authorization"
 	AuthorizationBearer       = "Bearer "
+	HeaderOrigin              = "Origin"
+	HeaderVary                = "Vary"
+	HeaderAllowOrigin         = "Access-Control-Allow-Origin"
+	HeaderAllowMethods        = "Access-Control-Allow-Methods"
+	HeaderAllowHeaders        = "Access-Control-Allow-Headers"
+	HeaderMaxAge              = "Access-Control-Max-Age"
+	AllowedMethods            = "GET, POST"
+	PreflightMaxAge           = "600" // seconds
+	HeaderForwardedFor        = "X-Forwarded-For"
+	MediaTypeJSON             = "application/json"
 	HeaderUpgrade             = "Upgrade"
 	HeaderTwilioSignature     = "X-Twilio-Signature"
 	ContentTypeJSON           = "application/json; charset=utf-8"
@@ -50,6 +68,9 @@ const (
 	HTTPMaxHeaderBytes     = 16 << 10
 	ReadinessCheckTimeout  = 2 * time.Second
 	RequestIDMaxLength     = 64
+	RequestMaxBytes        = 16 << 10
+	DrillsPerVisitor       = 10 // in each DrillsPeriod
+	DrillsPeriod           = 10 * time.Minute
 	WebhookMaxBytes        = 64 << 10
 	HealthStatusOK         = "ok"
 	HealthStatusNotReady   = "not_ready"

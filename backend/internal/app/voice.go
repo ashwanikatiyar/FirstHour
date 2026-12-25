@@ -11,7 +11,7 @@ import (
 	"github.com/ashwanikatiyar/FirstHour/backend/internal/config"
 	"github.com/ashwanikatiyar/FirstHour/backend/internal/constants"
 	"github.com/ashwanikatiyar/FirstHour/backend/internal/domain"
-	"github.com/ashwanikatiyar/FirstHour/backend/internal/drill"
+	"github.com/ashwanikatiyar/FirstHour/backend/internal/engine"
 	"github.com/ashwanikatiyar/FirstHour/backend/internal/handler"
 	"github.com/ashwanikatiyar/FirstHour/backend/internal/integration/ai/openai"
 	"github.com/ashwanikatiyar/FirstHour/backend/internal/integration/telephony/twilio"
@@ -23,18 +23,13 @@ import (
 
 var errStopping = errors.New("the server is stopping")
 
-// CallStore is what real calls need to remember.
-type CallStore interface {
-	service.CallStore
-	service.DrillStore
-}
-
 // Voice runs real phone calls on the engine.
 type Voice struct {
 	log          *slog.Logger
 	settings     handler.TwilioSettings
-	engine       *Engine
+	engine       *engine.Engine
 	calls        *service.CallService
+	budget       *service.BudgetService
 	understander session.Understander
 
 	mu      sync.Mutex
@@ -45,15 +40,18 @@ type Voice struct {
 
 // NewVoice connects the phone account to the engine. APIURL is where Twilio's
 // API lives, which tests replace.
-func NewVoice(cfg config.Config, log *slog.Logger, engine *Engine, store CallStore, usage service.UsageStore, apiURL string) *Voice {
+func NewVoice(cfg config.Config, log *slog.Logger, running *engine.Engine, store service.CallStore, usage service.UsageStore, drills *service.DrillService, apiURL string) *Voice {
 	phrases := prompt.English{}
 	v := &Voice{
-		log: log, engine: engine, stop: make(chan struct{}), understander: NewUnderstander(cfg.AI),
+		log: log, engine: running, stop: make(chan struct{}), understander: NewUnderstander(cfg.AI),
 		settings: handler.TwilioSettings{
 			AccountSID: cfg.Twilio.AccountSID,
 			RelayURL:   publicAddress(cfg.HTTP.PublicURL, constants.SchemeSecureSocket, constants.PathRelay),
 			EndedURL:   publicAddress(cfg.HTTP.PublicURL, cfg.HTTP.PublicURL.Scheme, constants.PathVoiceEnded),
-			Apologies:  handler.Apologies{Closed: phrases.Closed(), Broken: phrases.Broken()},
+			CodeURL:    publicAddress(cfg.HTTP.PublicURL, cfg.HTTP.PublicURL.Scheme, constants.PathVoiceCode),
+			Words: handler.Announcements{
+				AskCode: phrases.AskCode(), WrongCode: phrases.WrongCode(), Closed: phrases.Closed(), Broken: phrases.Broken(),
+			},
 		},
 	}
 	client := twilio.NewClient(twilio.Settings{
@@ -66,10 +64,9 @@ func NewVoice(cfg config.Config, log *slog.Logger, engine *Engine, store CallSto
 		StatusURL:  publicAddress(cfg.HTTP.PublicURL, cfg.HTTP.PublicURL.Scheme, constants.PathVoiceStatus),
 		MaxLength:  cfg.Call.MaxLength,
 	})
-	drills := service.NewDrillService(store, engine.Events(), drill.Walter, constants.DrillOpenFor)
 	limits := domain.UsageLimits{Daily: cfg.Call.DailyMinutes, Total: cfg.Call.TotalMinutes}
-	budget := service.NewBudgetService(usage, cfg.Call.Enabled, limits, cfg.Call.MaxLength)
-	v.calls = service.NewCallService(log, store, drills, client, budget, cfg.Twilio.Neighbors)
+	v.budget = service.NewBudgetService(usage, cfg.Call.Enabled, limits, cfg.Call.MaxLength)
+	v.calls = service.NewCallService(log, store, drills, client, v.budget, cfg.Twilio.Neighbors)
 	return v
 }
 
@@ -124,7 +121,7 @@ func (v *Voice) RunLine(ctx context.Context, connection socket.Socket) error {
 	}()
 
 	line := twilio.NewLine(v.log, connection)
-	live := v.engine.NewSession(call.ID, search, line, v.understander, prompt.English{})
+	live := v.engine.NewSession(call.ID, domain.Caller{}, search, line, v.understander, prompt.English{})
 	line.Connect(live)
 	lineEnded := make(chan error, 1)
 	go func() { lineEnded <- line.Run(lineCtx) }()

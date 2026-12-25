@@ -35,7 +35,11 @@ func get(t *testing.T, path, requestID string, checker handler.Checker) (*httpte
 	t.Helper()
 	var logs bytes.Buffer
 	log := logger.New(&logs, slog.LevelInfo, true)
-	router := route.New(log, route.Handlers{Health: handler.NewHealth(log, checker)})
+	open := func(next http.Handler) http.Handler { return next }
+	router := route.New(log, route.Handlers{
+		Health: handler.NewHealth(log, checker), Drill: &handler.Drill{},
+		AllowWebsite: open, LimitDrills: open,
+	})
 
 	request := httptest.NewRequestWithContext(t.Context(), http.MethodGet, path, nil)
 	request.Header.Set("X-Request-ID", requestID)

@@ -19,6 +19,9 @@ const (
 	closed = "Thank you for calling FirstHour. The demo line is resting right now. If someone is missing or in danger, please hang up and call 911."
 	broken = "I'm sorry, FirstHour has a technical problem and has to go. If someone is in danger, please call 911."
 
+	askCode   = "Welcome to FirstHour. If you have a drill code, enter its four digits now. If not, please wait."
+	wrongCode = "I don't know that code. Please check it and enter the four digits again, or wait to start your own drill."
+
 	stillThere = "Are you still there?"
 	goodbye    = "I have to go now. Thank you for helping. If someone is in danger, please call 911. Goodbye."
 
@@ -45,6 +48,12 @@ func (English) Redirect(subject domain.Subject, redirect domain.Redirect) string
 	}
 	return fmt.Sprintf(redirectCheck, subject.Name, redirect.Place)
 }
+
+// AskCode greets a caller and asks which drill they are in.
+func (English) AskCode() string { return askCode }
+
+// WrongCode asks again.
+func (English) WrongCode() string { return wrongCode }
 
 // Closed is for callers when no calls are taken.
 func (English) Closed() string { return closed }

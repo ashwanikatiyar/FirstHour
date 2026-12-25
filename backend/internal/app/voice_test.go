@@ -155,6 +155,31 @@ func (w *world) webhook(path string, form url.Values) (int, twiml.Response) {
 	return response.StatusCode, answer
 }
 
+// dial calls in and enters a drill code, or none. It returns what Twilio is told
+// in the end.
+func (w *world) dial(callSID, code string) twiml.Response {
+	w.t.Helper()
+	_, answer := w.webhook("/twilio/voice/inbound", url.Values{"CallSid": {callSID}})
+	if answer.Gather == nil {
+		return answer
+	}
+	return w.enter(callSID, code, answer)
+}
+
+// enter presses keys when the agent asks for a code.
+func (w *world) enter(callSID, code string, asked twiml.Response) twiml.Response {
+	w.t.Helper()
+	if asked.Gather == nil {
+		w.t.Fatalf("nobody asked for a code: %+v", asked)
+	}
+	form := url.Values{"CallSid": {callSID}}
+	if code != "" {
+		form.Set("Digits", code)
+	}
+	_, answer := w.webhook(strings.TrimPrefix(asked.Gather.Action, testPublic), form)
+	return answer
+}
+
 // phone is Twilio's end of a relay socket.
 type phone struct {
 	t    *testing.T
@@ -220,13 +245,13 @@ func callIDFrom(t *testing.T, answer twiml.Response) string {
 
 func TestInboundCallTalksToTheAgent(t *testing.T) {
 	w := startWorld(t, nil)
-	status, answer := w.webhook("/twilio/voice/inbound", url.Values{"CallSid": {"CA-1"}})
+	answer := w.dial("CA-1", "")
 	callID := callIDFrom(t, answer)
-	if status != http.StatusOK || answer.Connect.Relay.URL != "wss://firsthour.example/twilio/relay" ||
+	if answer.Connect.Relay.URL != "wss://firsthour.example/twilio/relay" ||
 		answer.Connect.Action != "https://firsthour.example/twilio/voice/relay-ended" {
-		t.Errorf("status %d, instructions %+v", status, answer.Connect)
+		t.Errorf("instructions %+v", answer.Connect)
 	}
-	if _, again := w.webhook("/twilio/voice/inbound", url.Values{"CallSid": {"CA-1"}}); callIDFrom(t, again) != callID {
+	if again := w.dial("CA-1", ""); callIDFrom(t, again) != callID {
 		t.Error("a repeated webhook made a second call")
 	}
 
@@ -244,7 +269,7 @@ func TestInboundCallTalksToTheAgent(t *testing.T) {
 
 func TestRelayRefusesACallItDoesNotKnow(t *testing.T) {
 	w := startWorld(t, nil)
-	_, answer := w.webhook("/twilio/voice/inbound", url.Values{"CallSid": {"CA-1"}})
+	answer := w.dial("CA-1", "")
 	for name, p := range map[string]*phone{
 		"unknown call":         w.openRelay("CA-1", "call_guess"),
 		"another phone's call": w.openRelay("CA-2", callIDFrom(t, answer)),
@@ -275,8 +300,8 @@ func TestUnsignedRequestsAreRefused(t *testing.T) {
 
 func TestANewDrillCallsTheNeighborsOnce(t *testing.T) {
 	w := startWorld(t, map[string]string{"CALL_NEIGHBORS": "+18165550111"})
-	w.webhook("/twilio/voice/inbound", url.Values{"CallSid": {"CA-1"}})
-	w.webhook("/twilio/voice/inbound", url.Values{"CallSid": {"CA-2"}}) // joins the same drill
+	w.dial("CA-1", "")
+	w.dial("CA-1", "") // the phone company may announce a call twice
 
 	var call url.Values
 	select {
@@ -303,7 +328,7 @@ func TestANewDrillCallsTheNeighborsOnce(t *testing.T) {
 
 func TestStoppingTheServerEndsLiveCalls(t *testing.T) {
 	w := startWorld(t, nil)
-	_, answer := w.webhook("/twilio/voice/inbound", url.Values{"CallSid": {"CA-1"}})
+	answer := w.dial("CA-1", "")
 	p := w.openRelay("CA-1", callIDFrom(t, answer))
 	p.receive() // the opening
 	stopped := make(chan struct{})
@@ -317,22 +342,22 @@ func TestStoppingTheServerEndsLiveCalls(t *testing.T) {
 
 func TestCallsStopWhenTheMinutesAreUsedUp(t *testing.T) {
 	w := startWorld(t, map[string]string{"CALL_DAILY_MINUTES": "5"})
-	_, first := w.webhook("/twilio/voice/inbound", url.Values{"CallSid": {"CA-1"}})
+	first := w.dial("CA-1", "")
 	callIDFrom(t, first)
-	if _, refused := w.webhook("/twilio/voice/inbound", url.Values{"CallSid": {"CA-2"}}); refused.Connect != nil || refused.Hangup == nil || !strings.Contains(refused.Say, "911") {
+	if refused := w.dial("CA-2", ""); refused.Connect != nil || refused.Hangup == nil || !strings.Contains(refused.Say, "911") {
 		t.Errorf("second call = %+v, want kind words and a hang-up", refused)
 	}
 	// The first call turns out to have lasted no time at all, so its minutes return.
 	if status, _ := w.webhook("/twilio/voice/status", url.Values{"CallSid": {"CA-1"}, "CallStatus": {"completed"}, "CallDuration": {"0"}}); status != http.StatusNoContent {
 		t.Errorf("status = %d, want 204", status)
 	}
-	_, third := w.webhook("/twilio/voice/inbound", url.Values{"CallSid": {"CA-3"}})
+	third := w.dial("CA-3", "")
 	callIDFrom(t, third)
 }
 
 func TestOffSwitchRefusesCalls(t *testing.T) {
 	w := startWorld(t, map[string]string{"CALLS_ENABLED": "false", "CALL_NEIGHBORS": "+18165550111"})
-	if _, refused := w.webhook("/twilio/voice/inbound", url.Values{"CallSid": {"CA-1"}}); refused.Connect != nil {
+	if refused := w.dial("CA-1", ""); refused.Connect != nil {
 		t.Errorf("a call was taken while calls are switched off: %+v", refused)
 	}
 	select {
@@ -366,8 +391,8 @@ func (p *phone) says(text string) {
 // signed webhooks and an AI model over HTTP. Only Twilio and the model are fake.
 func TestASightingOnOnePhoneRedirectsAnother(t *testing.T) {
 	w := startWorld(t, nil)
-	_, first := w.webhook("/twilio/voice/inbound", url.Values{"CallSid": {"CA-baker"}})
-	_, second := w.webhook("/twilio/voice/inbound", url.Values{"CallSid": {"CA-daniel"}})
+	drill := w.startDrill("nobody")
+	first, second := w.dial("CA-baker", drill.Code), w.dial("CA-daniel", drill.Code)
 	baker, daniel := w.openRelay("CA-baker", callIDFrom(t, first)), w.openRelay("CA-daniel", callIDFrom(t, second))
 	baker.hears("Walter")
 	daniel.hears("Walter")
@@ -392,7 +417,7 @@ func TestMinutesAndSearchesSurviveARestart(t *testing.T) {
 	settings := map[string]string{"DATABASE_URL": address, "CALL_DAILY_MINUTES": "5"}
 
 	first := startWorld(t, settings)
-	_, answer := first.webhook("/twilio/voice/inbound", url.Values{"CallSid": {"CA-1"}})
+	answer := first.dial("CA-1", first.startDrill("nobody").Code)
 	first.openRelay("CA-1", callIDFrom(t, answer)).hears("Walter")
 	first.stop()
 

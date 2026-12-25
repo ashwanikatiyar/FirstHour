@@ -29,8 +29,17 @@ func payloadToDTO(payload event.Payload) (any, error) {
 	switch p := payload.(type) {
 	case event.SearchStarted:
 		return searchToDTO(p.Search), nil
+	case event.VoiceChanged:
+		return dto.Voice{CallID: string(p.CallID), Speaker: string(p.Speaker)}, nil
+	case event.LineSpoken:
+		return dto.Line{CallID: string(p.CallID), ByAgent: p.ByAgent, Text: p.Text}, nil
 	case event.CallStarted:
-		return dto.Call{CallID: string(p.CallID)}, nil
+		call := dto.CallStarted{CallID: string(p.CallID), Name: p.Caller.Name, Simulated: p.Caller.Simulated}
+		if p.Caller.Position != nil {
+			position := pointToDTO(*p.Caller.Position)
+			call.Position = &position
+		}
+		return call, nil
 	case event.CallEnded:
 		return dto.Call{CallID: string(p.CallID)}, nil
 	case event.SearcherAvailable:

@@ -4,6 +4,8 @@ package constants
 // meaning once released.
 const (
 	EventSearchStarted       = "search.started"
+	EventVoiceChanged        = "voice.changed"
+	EventLineSpoken          = "line.spoken"
 	EventCallStarted         = "call.started"
 	EventCallEnded           = "call.ended"
 	EventSearcherAvailable   = "searcher.available"

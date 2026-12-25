@@ -14,6 +14,8 @@ type UsageStore interface {
 	// Reserve sets minutes aside for a call, unless that would pass a limit. Two
 	// calls at the same moment must never both take the last minutes.
 	Reserve(ctx context.Context, usage domain.Usage, limits domain.UsageLimits) (bool, error)
+	// Used returns the minutes counted on one day and ever.
+	Used(ctx context.Context, day time.Time) (today, ever int, err error)
 	// Settle lowers what a call set aside to what it really used. It never
 	// raises it, so reports may arrive in any order and more than once.
 	Settle(ctx context.Context, callID domain.CallID, minutes int) error
@@ -49,6 +51,18 @@ func (s *BudgetService) Reserve(ctx context.Context, callID domain.CallID) error
 		return apperror.New(apperror.CodeUnavailable, message)
 	}
 	return nil
+}
+
+// Open reports whether a call would be taken now.
+func (s *BudgetService) Open(ctx context.Context) (bool, error) {
+	if !s.enabled {
+		return false, nil
+	}
+	today, ever, err := s.store.Used(ctx, domain.DayOf(time.Now()))
+	if err != nil {
+		return false, fmt.Errorf("count minutes: %w", err)
+	}
+	return s.limits.Allow(today, ever, domain.BilledMinutes(s.perCall)), nil
 }
 
 // Settle records how long a call really lasted.

@@ -4,7 +4,9 @@ import (
 	"context"
 	"log/slog"
 	"net/http"
+	"net/url"
 	"slices"
+	"strconv"
 	"time"
 
 	"github.com/ashwanikatiyar/FirstHour/backend/internal/constants"
@@ -19,7 +21,8 @@ import (
 
 // CallAnswerer connects an incoming call to a search.
 type CallAnswerer interface {
-	Answer(ctx context.Context, providerID string) (domain.Call, error)
+	Answer(ctx context.Context, providerID string) error
+	Choose(ctx context.Context, providerID, code string) (domain.Call, error)
 }
 
 // CallFinisher records how long a call lasted.
@@ -38,10 +41,12 @@ type LineRunner interface {
 	RunLine(ctx context.Context, connection socket.Socket) error
 }
 
-// Apologies are the words for a caller the agent cannot talk to.
-type Apologies struct {
-	Closed string // calls are switched off, or today's minutes are used up
-	Broken string // something went wrong
+// Announcements are what a caller hears when the agent is not on the line.
+type Announcements struct {
+	AskCode   string // at the start of a call
+	WrongCode string
+	Closed    string // calls are switched off, or today's minutes are used up
+	Broken    string // something went wrong
 }
 
 // TwilioSettings are the fixed facts the handler needs.
@@ -49,7 +54,8 @@ type TwilioSettings struct {
 	AccountSID string
 	RelayURL   string
 	EndedURL   string
-	Apologies  Apologies
+	CodeURL    string
+	Words      Announcements
 }
 
 // Twilio answers Twilio's requests about calls. Every route must sit behind the
@@ -66,24 +72,56 @@ func NewTwilio(log *slog.Logger, calls PhoneCalls, lines LineRunner, settings Tw
 	return &Twilio{log: log, calls: calls, lines: lines, settings: settings}
 }
 
-// Inbound tells Twilio what to do with an incoming call. It always answers with
-// words, because an error status would make the caller hear a system message.
+// Inbound greets an incoming call and asks for a drill code. Like every answer
+// here it always uses words, because an error status would make the caller hear
+// a system message.
 func (h *Twilio) Inbound(w http.ResponseWriter, r *http.Request) {
 	webhook, ok := h.decode(w, r)
 	if !ok {
 		return
 	}
-	call, err := h.calls.Answer(r.Context(), webhook.CallSID)
-	switch {
-	case err == nil:
-		h.instruct(w, r, twiml.ConnectAgent(h.settings.RelayURL, h.settings.EndedURL, string(call.ID)))
-	case apperror.CodeOf(err) == apperror.CodeUnavailable:
-		h.log.WarnContext(r.Context(), "turned a call away", slog.Any(constants.LogKeyError, err))
-		h.instruct(w, r, twiml.Goodbye(h.settings.Apologies.Closed))
-	default:
-		h.log.ErrorContext(r.Context(), "could not answer a call", slog.Any(constants.LogKeyError, err))
-		h.instruct(w, r, twiml.Goodbye(h.settings.Apologies.Broken))
+	if err := h.calls.Answer(r.Context(), webhook.CallSID); err != nil {
+		h.turnAway(w, r, err)
+		return
 	}
+	h.instruct(w, r, twiml.AskForCode(h.settings.Words.AskCode, h.codeURL(1)))
+}
+
+// Code connects a caller to the drill they chose, or to a new one if they
+// pressed nothing or cannot find the right code.
+func (h *Twilio) Code(w http.ResponseWriter, r *http.Request) {
+	webhook, ok := h.decode(w, r)
+	if !ok {
+		return
+	}
+	attempt, _ := strconv.Atoi(r.URL.Query().Get(constants.QueryAttempt)) // signed, so it is our own number
+	call, err := h.calls.Choose(r.Context(), webhook.CallSID, webhook.Digits)
+	if apperror.CodeOf(err) == apperror.CodeNotFound && webhook.Digits != "" {
+		if attempt < constants.DrillCodeTries {
+			h.instruct(w, r, twiml.AskForCode(h.settings.Words.WrongCode, h.codeURL(attempt+1)))
+			return
+		}
+		call, err = h.calls.Choose(r.Context(), webhook.CallSID, "")
+	}
+	if err != nil {
+		h.turnAway(w, r, err)
+		return
+	}
+	h.instruct(w, r, twiml.ConnectAgent(h.settings.RelayURL, h.settings.EndedURL, string(call.ID)))
+}
+
+func (h *Twilio) codeURL(attempt int) string {
+	return h.settings.CodeURL + "?" + url.Values{constants.QueryAttempt: {strconv.Itoa(attempt)}}.Encode()
+}
+
+func (h *Twilio) turnAway(w http.ResponseWriter, r *http.Request, err error) {
+	if apperror.CodeOf(err) == apperror.CodeUnavailable {
+		h.log.WarnContext(r.Context(), "turned a call away", slog.Any(constants.LogKeyError, err))
+		h.instruct(w, r, twiml.Goodbye(h.settings.Words.Closed))
+		return
+	}
+	h.log.ErrorContext(r.Context(), "could not answer a call", slog.Any(constants.LogKeyError, err))
+	h.instruct(w, r, twiml.Goodbye(h.settings.Words.Broken))
 }
 
 // Ended runs when the agent has left a call. If the agent was cut off, the
@@ -95,7 +133,7 @@ func (h *Twilio) Ended(w http.ResponseWriter, r *http.Request) {
 	}
 	if webhook.SessionStatus == constants.RelaySessionFailed {
 		h.log.ErrorContext(r.Context(), "the relay failed during a call", slog.String("code", webhook.ErrorCode))
-		h.instruct(w, r, twiml.Goodbye(h.settings.Apologies.Broken))
+		h.instruct(w, r, twiml.Goodbye(h.settings.Words.Broken))
 		return
 	}
 	h.instruct(w, r, twiml.Goodbye(""))

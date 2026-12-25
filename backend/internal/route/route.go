@@ -13,6 +13,11 @@ import (
 // Handlers lists every handler the router needs.
 type Handlers struct {
 	Health *handler.Health
+	Drill  *handler.Drill
+	// AllowWebsite lets the drill page use the API from a browser.
+	AllowWebsite middleware.Middleware
+	// LimitDrills keeps one visitor from starting too many.
+	LimitDrills middleware.Middleware
 	// Twilio is nil when no phone account is set up.
 	Twilio *handler.Twilio
 	// TwilioOnly guards every Twilio route.
@@ -24,9 +29,13 @@ func New(log *slog.Logger, h Handlers) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc(constants.RouteLiveness, h.Health.Live)
 	mux.HandleFunc(constants.RouteReadiness, h.Health.Ready)
+	mux.Handle(constants.RouteAPIOptions, h.AllowWebsite(http.NotFoundHandler()))
+	mux.Handle(constants.RoutePhone, h.AllowWebsite(http.HandlerFunc(h.Drill.Phone)))
+	mux.Handle(constants.RouteDrillCreate, h.AllowWebsite(h.LimitDrills(http.HandlerFunc(h.Drill.Create))))
 	if h.Twilio != nil {
 		for pattern, handle := range map[string]http.HandlerFunc{
 			constants.RouteVoiceInbound: h.Twilio.Inbound,
+			constants.RouteVoiceCode:    h.Twilio.Code,
 			constants.RouteVoiceEnded:   h.Twilio.Ended,
 			constants.RouteVoiceStatus:  h.Twilio.Status,
 			constants.RouteRelay:        h.Twilio.Relay,

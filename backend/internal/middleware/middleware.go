@@ -2,7 +2,6 @@
 package middleware
 
 import (
-	"context"
 	"errors"
 	"log/slog"
 	"net/http"
@@ -15,12 +14,11 @@ import (
 	"github.com/ashwanikatiyar/FirstHour/backend/internal/shared/httpx"
 	"github.com/ashwanikatiyar/FirstHour/backend/internal/shared/id"
 	"github.com/ashwanikatiyar/FirstHour/backend/internal/shared/logger"
+	"github.com/ashwanikatiyar/FirstHour/backend/internal/shared/requestid"
 )
 
 // Middleware wraps a handler.
 type Middleware func(http.Handler) http.Handler
-
-type requestIDKey struct{}
 
 var safeRequestID = regexp.MustCompile(`^[A-Za-z0-9_-]+$`)
 
@@ -30,12 +28,6 @@ func Chain(handler http.Handler, middleware ...Middleware) http.Handler {
 		handler = middleware[i](handler)
 	}
 	return handler
-}
-
-// RequestIDFrom returns the ID of the current request, or an empty string.
-func RequestIDFrom(ctx context.Context) string {
-	value, _ := ctx.Value(requestIDKey{}).(string)
-	return value
 }
 
 // RequestID gives every request an ID. A caller's own ID is kept only if it is
@@ -48,7 +40,7 @@ func RequestID() Middleware {
 				requestID = id.New(constants.IDPrefixRequest)
 			}
 			w.Header().Set(constants.HeaderRequestID, requestID)
-			ctx := context.WithValue(r.Context(), requestIDKey{}, requestID)
+			ctx := requestid.With(r.Context(), requestID)
 			ctx = logger.With(ctx, slog.String(constants.LogKeyRequestID, requestID))
 			next.ServeHTTP(w, r.WithContext(ctx))
 		})
@@ -106,7 +98,7 @@ func respondToPanic(log *slog.Logger, w http.ResponseWriter, r *http.Request, ca
 		slog.Any(constants.LogKeyPanic, cause),
 		slog.String(constants.LogKeyStack, string(debug.Stack())),
 	)
-	status, body := mapper.ErrorToResponse(nil, RequestIDFrom(r.Context()))
+	status, body := mapper.ErrorToResponse(nil, requestid.From(r.Context()))
 	_ = httpx.WriteJSON(w, status, body)
 }
 

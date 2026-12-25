@@ -21,9 +21,20 @@ type Socket interface {
 	Close() error
 }
 
-// Accept upgrades a request. MaxBytes is the largest message that may arrive.
-func Accept(w http.ResponseWriter, r *http.Request, maxBytes int64) (Socket, error) {
-	conn, err := websocket.Accept(w, r, nil)
+// Connection is a socket that was just accepted.
+type Connection interface {
+	Socket
+	// Ping checks that the other side is still there. It needs a Read running.
+	Ping(ctx context.Context) error
+	// CloseWith closes with a code from 4000 to 4999 and a reason to show.
+	CloseWith(code int, reason string) error
+}
+
+// Accept upgrades a request. MaxBytes is the largest message that may arrive. A
+// browser is refused unless its page came from this server or from one of the
+// given hosts.
+func Accept(w http.ResponseWriter, r *http.Request, maxBytes int64, hosts ...string) (Connection, error) {
+	conn, err := websocket.Accept(w, r, &websocket.AcceptOptions{OriginPatterns: hosts})
 	if err != nil {
 		return nil, fmt.Errorf("accept websocket: %w", err)
 	}
@@ -52,6 +63,12 @@ func (c *connection) Read(ctx context.Context) ([]byte, error) {
 
 func (c *connection) Write(ctx context.Context, data []byte) error {
 	return c.conn.Write(ctx, websocket.MessageText, data)
+}
+
+func (c *connection) Ping(ctx context.Context) error { return c.conn.Ping(ctx) }
+
+func (c *connection) CloseWith(code int, reason string) error {
+	return c.conn.Close(websocket.StatusCode(code), reason)
 }
 
 func (c *connection) Close() error {

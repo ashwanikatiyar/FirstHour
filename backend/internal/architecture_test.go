@@ -24,7 +24,7 @@ var allowedImports = map[string][]string{
 	"dto":         {},
 	"mapper":      {"dto", "domain", "event"},
 	"middleware":  {"mapper"},
-	"handler":     {"dto", "mapper", "service", "domain"},
+	"handler":     {"dto", "mapper", "service", "domain", "event"},
 	"route":       {"handler", "middleware"},
 	"event":       {"domain"},
 	"prompt":      {"domain"},
@@ -36,7 +36,7 @@ var allowedImports = map[string][]string{
 }
 
 // assemblers connect the layers, so they may import all of them.
-var assemblers = []string{"app", "simulation", "evaluation"}
+var assemblers = []string{"app", "engine", "simulation", "evaluation"}
 
 func TestLayersOnlyImportInward(t *testing.T) {
 	err := filepath.WalkDir(".", func(path string, entry fs.DirEntry, err error) error {

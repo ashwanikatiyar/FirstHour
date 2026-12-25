@@ -8,7 +8,6 @@ import (
 
 	"github.com/ashwanikatiyar/FirstHour/backend/internal/constants"
 	"github.com/ashwanikatiyar/FirstHour/backend/internal/dto/response"
-	"github.com/ashwanikatiyar/FirstHour/backend/internal/shared/httpx"
 )
 
 // Checker tests one dependency, such as the database.
@@ -31,7 +30,7 @@ func NewHealth(log *slog.Logger, checkers ...Checker) *Health {
 // Live reports that the process is running. It touches no dependency, so an
 // uptime check never wakes the database.
 func (h *Health) Live(w http.ResponseWriter, r *http.Request) {
-	h.write(w, r, http.StatusOK, response.Health{Status: constants.HealthStatusOK})
+	writeJSON(h.log, w, r, http.StatusOK, response.Health{Status: constants.HealthStatusOK})
 }
 
 // Ready reports whether every dependency answers. The reason for a failure goes
@@ -49,11 +48,5 @@ func (h *Health) Ready(w http.ResponseWriter, r *http.Request) {
 			body.Status, status = constants.HealthStatusNotReady, http.StatusServiceUnavailable
 		}
 	}
-	h.write(w, r, status, body)
-}
-
-func (h *Health) write(w http.ResponseWriter, r *http.Request, status int, body response.Health) {
-	if err := httpx.WriteJSON(w, status, body); err != nil {
-		h.log.WarnContext(r.Context(), "could not write response", slog.Any(constants.LogKeyError, err))
-	}
+	writeJSON(h.log, w, r, status, body)
 }

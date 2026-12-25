@@ -75,7 +75,7 @@ func startCall(t *testing.T) *call {
 	bus := event.NewMemoryBus(log, 100)
 	t.Cleanup(bus.Close)
 	c := &call{t: t, done: make(chan error, 1), events: bus.Subscribe("test").Events()}
-	c.session = session.New("call_1", domain.Search{ID: "srch_1"}, c, session.Dependencies{
+	c.session = session.New("call_1", domain.Caller{}, domain.Search{ID: "srch_1"}, c, session.Dependencies{
 		Log: log, Events: bus, Understander: understander{}, Phrasebook: phrases{},
 		Timing: session.Timing{
 			UnderstandTimeout: 3 * time.Second, StuckAfter: 20 * time.Second, RedirectAttempts: 2, HeardRatio: 0.8,

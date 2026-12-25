@@ -9,6 +9,7 @@ import (
 	"github.com/ashwanikatiyar/FirstHour/backend/internal/mapper"
 	"github.com/ashwanikatiyar/FirstHour/backend/internal/shared/apperror"
 	"github.com/ashwanikatiyar/FirstHour/backend/internal/shared/httpx"
+	"github.com/ashwanikatiyar/FirstHour/backend/internal/shared/requestid"
 )
 
 // SignatureVerifier checks who signed a request.
@@ -52,6 +53,6 @@ func signedSchemes(r *http.Request, scheme string) []string {
 }
 
 func refuse(w http.ResponseWriter, r *http.Request, err error) {
-	status, body := mapper.ErrorToResponse(err, RequestIDFrom(r.Context()))
+	status, body := mapper.ErrorToResponse(err, requestid.From(r.Context()))
 	_ = httpx.WriteJSON(w, status, body)
 }

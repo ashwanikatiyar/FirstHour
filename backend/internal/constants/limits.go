@@ -21,6 +21,8 @@ const (
 	EventConsumerRoster   = "roster service"
 	EventConsumerCalls    = "live calls"
 	EventConsumerJournal  = "journal"
+	EventConsumerStage    = "simulated people"
+	EventConsumerTimeline = "timeline"
 )
 
 // Limits used to score a sighting. See domain.ScoringRules.
@@ -33,12 +35,32 @@ const (
 	SightingClockTolerance        = time.Minute
 )
 
+// Limits on watching a search.
+const (
+	ViewTokenLifetime = DrillKeepFor
+	WatchStartTimeout = 10 * time.Second // for the first message
+	WatchWriteTimeout = 10 * time.Second
+	WatchPingEvery    = 25 * time.Second // keeps proxies from closing a quiet socket
+	WatchMaxBytes     = 4 << 10
+
+	// WatchEnded and WatchRefused are the codes a socket closes with.
+	WatchEnded   = 4000
+	WatchRefused = 4001
+)
+
 // Limits on placing calls.
 const (
 	// OutreachPause keeps to the one call per second that Twilio allows a new
 	// account.
 	OutreachPause = 1100 * time.Millisecond
 
-	// DrillOpenFor is how long people who call in join the same drill.
-	DrillOpenFor = 15 * time.Minute
+	DrillOpenFor     = 15 * time.Minute // for callers to join
+	DrillKeepFor     = 30 * time.Minute // longer than the last call to join can take
+	DrillCleanEvery  = time.Minute
+	DrillHelpersStay = 20 * time.Second // after the last real caller has left
+	DrillMost        = 100
+	DrillCodes       = 10_000
+	DrillCodeFormat  = "%04d"
+	DrillCodeLength  = 4
+	DrillCodeTries   = 3 // times a caller may enter a code
 )

@@ -5,6 +5,7 @@ package config
 import (
 	"log/slog"
 	"net/url"
+	"strings"
 	"time"
 
 	"github.com/ashwanikatiyar/FirstHour/backend/internal/constants"
@@ -36,6 +37,11 @@ type HTTP struct {
 	// PublicURL is the address the internet reaches this service at. It is nil
 	// when the service only runs locally.
 	PublicURL *url.URL
+	// WebsiteURL is where the drill page is served. Browsers may use the API only
+	// from there.
+	WebsiteURL string
+	// Proxies is how many servers of the hosting company stand in front.
+	Proxies int
 }
 
 // Search holds the thresholds that decide what happens to a sighting.
@@ -101,8 +107,10 @@ func Load(lookup Lookup) (Config, error) {
 			ShutdownTimeout: r.duration(constants.EnvShutdownTimeout, constants.DefaultShutdownTimeout),
 		},
 		HTTP: HTTP{
-			Port:      r.integer(constants.EnvPort, constants.DefaultPort, 1, 65535),
-			PublicURL: r.address(constants.EnvPublicURL),
+			Port:       r.integer(constants.EnvPort, constants.DefaultPort, 1, 65535),
+			PublicURL:  r.address(constants.EnvPublicURL),
+			WebsiteURL: strings.TrimSuffix(r.serviceAddress(constants.EnvWebsiteURL, constants.DefaultWebsiteURL), "/"),
+			Proxies:    r.integer(constants.EnvProxies, 0, 0, 10),
 		},
 		Search: Search{
 			CheckScore:       r.integer(constants.EnvSightingCheckScore, constants.DefaultSightingCheckScore, 1, 100),

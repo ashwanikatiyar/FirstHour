@@ -3,6 +3,7 @@ package memory
 
 import (
 	"context"
+	"maps"
 	"slices"
 	"sync"
 	"time"
@@ -21,6 +22,7 @@ type Store struct {
 	redirects []domain.Redirect
 	calls     map[domain.CallID]domain.Call
 	usage     map[domain.CallID]domain.Usage
+	drills    map[domain.SearchID]domain.Drill
 }
 
 type scored struct {
@@ -44,6 +46,7 @@ func NewStore() *Store {
 		searchers: make(map[domain.SearchID][]domain.Searcher),
 		calls:     make(map[domain.CallID]domain.Call),
 		usage:     make(map[domain.CallID]domain.Usage),
+		drills:    make(map[domain.SearchID]domain.Drill),
 	}
 }
 
@@ -66,17 +69,33 @@ func (s *Store) Search(_ context.Context, id domain.SearchID) (domain.Search, er
 	return search, nil
 }
 
-// LatestDrill returns the newest drill that began after the given time.
-func (s *Store) LatestDrill(_ context.Context, after time.Time) (domain.Search, bool, error) {
+// SaveDrill adds a drill.
+func (s *Store) SaveDrill(_ context.Context, drill domain.Drill) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.drills[drill.SearchID] = drill
+	return nil
+}
+
+// Drills returns every drill, in no particular order.
+func (s *Store) Drills(context.Context) ([]domain.Drill, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	var latest domain.Search
-	for _, search := range s.searches {
-		if search.IsDrill && search.StartedAt.After(after) && search.StartedAt.After(latest.StartedAt) {
-			latest = search
-		}
-	}
-	return latest, latest.ID != "", nil
+	return slices.Collect(maps.Values(s.drills)), nil
+}
+
+// DeleteSearch forgets a search and everything in it. Call minutes stay,
+// because the total limit counts every call ever made.
+func (s *Store) DeleteSearch(_ context.Context, id domain.SearchID) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	delete(s.searches, id)
+	delete(s.searchers, id)
+	delete(s.drills, id)
+	maps.DeleteFunc(s.calls, func(_ domain.CallID, call domain.Call) bool { return call.SearchID == id })
+	s.sightings = slices.DeleteFunc(s.sightings, func(saved scored) bool { return saved.sighting.SearchID == id })
+	s.redirects = slices.DeleteFunc(s.redirects, func(redirect domain.Redirect) bool { return redirect.SearchID == id })
+	return nil
 }
 
 // SaveCall adds or replaces a call.
@@ -227,13 +246,7 @@ func (s *Store) RedirectsFor(_ context.Context, id domain.SightingID) ([]domain.
 func (s *Store) Reserve(_ context.Context, usage domain.Usage, limits domain.UsageLimits) (bool, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	var today, ever int
-	for _, other := range s.usage {
-		ever += other.Minutes
-		if other.Day.Equal(usage.Day) {
-			today += other.Minutes
-		}
-	}
+	today, ever := s.used(usage.Day)
 	if !limits.Allow(today, ever, usage.Minutes) {
 		return false, nil
 	}
@@ -250,4 +263,22 @@ func (s *Store) Settle(_ context.Context, callID domain.CallID, minutes int) err
 		s.usage[callID] = usage
 	}
 	return nil
+}
+
+// Used returns the minutes counted on one day and ever.
+func (s *Store) Used(_ context.Context, day time.Time) (today, ever int, err error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	today, ever = s.used(day)
+	return today, ever, nil
+}
+
+func (s *Store) used(day time.Time) (today, ever int) {
+	for _, usage := range s.usage {
+		ever += usage.Minutes
+		if usage.Day.Equal(day) {
+			today += usage.Minutes
+		}
+	}
+	return today, ever
 }

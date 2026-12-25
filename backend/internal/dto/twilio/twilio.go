@@ -15,6 +15,7 @@ type Voice struct {
 	CallStatus    string
 	CallDuration  time.Duration
 	SessionStatus string
+	Digits        string
 	ErrorCode     string
 }
 
@@ -27,6 +28,7 @@ func DecodeVoice(form url.Values) Voice {
 		CallStatus:    form.Get("CallStatus"),
 		CallDuration:  time.Duration(max(seconds, 0)) * time.Second,
 		SessionStatus: form.Get("SessionStatus"),
+		Digits:        form.Get("Digits"),
 		ErrorCode:     form.Get("ErrorCode"),
 	}
 }

@@ -47,38 +47,74 @@ func NewCallService(log *slog.Logger, store CallStore, drills *DrillService, dia
 	return &CallService{log: log, store: store, drills: drills, dialer: dialer, budget: budget, neighbors: neighbors}
 }
 
-// Answer connects an incoming call to the open drill. A new drill also calls
-// the neighbors.
-func (s *CallService) Answer(ctx context.Context, providerID string) (domain.Call, error) {
+// Answer accepts an incoming call. It belongs to no search until the caller has
+// chosen one.
+func (s *CallService) Answer(ctx context.Context, providerID string) error {
 	s.answering.Lock()
 	defer s.answering.Unlock()
 
-	known, found, err := s.store.CallByProvider(ctx, providerID)
+	_, known, err := s.store.CallByProvider(ctx, providerID)
+	if err != nil {
+		return fmt.Errorf("find call: %w", err)
+	}
+	if known {
+		return nil
+	}
+	call := domain.Call{ID: newCallID(), Direction: domain.DirectionInbound, ProviderID: providerID, CreatedAt: time.Now()}
+	if err := s.budget.Reserve(ctx, call.ID); err != nil {
+		return err
+	}
+	if err := s.store.SaveCall(ctx, call); err != nil {
+		return fmt.Errorf("save call: %w", err)
+	}
+	return nil
+}
+
+// Choose connects a call to the drill with this code, or starts one if the
+// caller has none. It fails with CodeNotFound if the code is wrong.
+func (s *CallService) Choose(ctx context.Context, providerID, code string) (domain.Call, error) {
+	s.answering.Lock()
+	defer s.answering.Unlock()
+
+	call, known, err := s.store.CallByProvider(ctx, providerID)
 	if err != nil {
 		return domain.Call{}, fmt.Errorf("find call: %w", err)
 	}
-	if found {
-		return known, nil
+	if !known {
+		return domain.Call{}, apperror.New(apperror.CodeNotFound, "This call does not exist.")
 	}
-	callID := newCallID()
-	if err := s.budget.Reserve(ctx, callID); err != nil {
-		return domain.Call{}, err
+	if call.SearchID != "" {
+		return call, nil
 	}
-	search, started, err := s.drills.Join(ctx)
+	var drill domain.Drill
+	if code != "" {
+		drill, err = s.drills.Find(ctx, code)
+	} else {
+		drill, err = s.ownDrill(ctx)
+	}
 	if err != nil {
 		return domain.Call{}, err
 	}
-	call := domain.Call{
-		ID: callID, SearchID: search.ID, Direction: domain.DirectionInbound, ProviderID: providerID, CreatedAt: time.Now(),
-	}
+	call.SearchID = drill.SearchID
 	if err := s.store.SaveCall(ctx, call); err != nil {
 		return domain.Call{}, fmt.Errorf("save call: %w", err)
 	}
-	if started && len(s.neighbors) > 0 {
-		// The caller must not wait for this, so it outlives their request.
-		s.dialing.Go(func() { s.callNeighbors(context.WithoutCancel(ctx), search.ID) })
-	}
 	return call, nil
+}
+
+// ownDrill starts a drill for a caller without a code. Neighbors who agreed are
+// called; if there are none, simulated people help.
+func (s *CallService) ownDrill(ctx context.Context) (domain.Drill, error) {
+	if len(s.neighbors) == 0 {
+		return s.drills.Create(ctx, domain.CastHelpers)
+	}
+	drill, err := s.drills.Create(ctx, domain.CastNobody)
+	if err != nil {
+		return domain.Drill{}, err
+	}
+	// The caller must not wait for this, so it outlives their request.
+	s.dialing.Go(func() { s.callNeighbors(context.WithoutCancel(ctx), drill.SearchID) })
+	return drill, nil
 }
 
 // Connect finds the call and search behind a line that has just opened.

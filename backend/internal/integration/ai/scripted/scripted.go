@@ -4,6 +4,7 @@ package scripted
 
 import (
 	"context"
+	"sync"
 	"time"
 
 	"github.com/ashwanikatiyar/FirstHour/backend/internal/domain"
@@ -28,21 +29,35 @@ type Report struct {
 
 // Understander looks up each sentence in its answers.
 type Understander struct {
-	Answers map[string]Answer
 	// ThinkTime imitates the delay of a real model.
 	ThinkTime time.Duration
+
+	mu      sync.Mutex
+	answers map[string]Answer
 }
 
-var _ session.Understander = Understander{}
+var _ session.Understander = (*Understander)(nil)
+
+// Expect prepares the answer to a sentence.
+func (u *Understander) Expect(text string, answer Answer) {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	if u.answers == nil {
+		u.answers = make(map[string]Answer)
+	}
+	u.answers[text] = answer
+}
 
 // Understand returns the prepared answer, or an empty one.
-func (u Understander) Understand(ctx context.Context, turn session.Turn) (session.Understanding, error) {
+func (u *Understander) Understand(ctx context.Context, turn session.Turn) (session.Understanding, error) {
 	select {
 	case <-time.After(u.ThinkTime):
 	case <-ctx.Done():
 		return session.Understanding{}, ctx.Err()
 	}
-	answer := u.Answers[turn.Text]
+	u.mu.Lock()
+	answer := u.answers[turn.Text]
+	u.mu.Unlock()
 	understanding := session.Understanding{Reply: answer.Reply}
 	if report := answer.Sighting; report != nil {
 		understanding.Sighting = &session.Facts{

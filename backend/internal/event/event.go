@@ -17,6 +17,8 @@ type Type string
 // Event types.
 const (
 	TypeSearchStarted       Type = constants.EventSearchStarted
+	TypeVoiceChanged        Type = constants.EventVoiceChanged
+	TypeLineSpoken          Type = constants.EventLineSpoken
 	TypeCallStarted         Type = constants.EventCallStarted
 	TypeCallEnded           Type = constants.EventCallEnded
 	TypeSearcherAvailable   Type = constants.EventSearcherAvailable
@@ -61,6 +63,20 @@ type Bus interface {
 	Subscribe(name string, types ...Type) Subscription
 }
 
+// Speaker is who is talking on a call.
+type Speaker string
+
+// Possible speakers.
+const (
+	SpeakerNobody Speaker = "nobody"
+	SpeakerCaller Speaker = "caller"
+	SpeakerAgent  Speaker = "agent"
+)
+
+// IsPassing reports whether an event is only for people watching live. Such an
+// event may hold what a caller said, so nothing may store or log it.
+func IsPassing(t Type) bool { return t == TypeVoiceChanged || t == TypeLineSpoken }
+
 // UndeliveredReason says why a searcher did not hear a redirect.
 type UndeliveredReason string
 
@@ -76,13 +92,36 @@ const (
 // Payloads.
 type (
 	// SearchStarted means a search or drill began.
-	SearchStarted struct{ Search domain.Search }
+	SearchStarted struct {
+		Search domain.Search
+		Cast   domain.Cast // set for drills
+	}
+
+	// VoiceChanged says who is talking on a call. Drills only.
+	VoiceChanged struct {
+		CallID  domain.CallID
+		Speaker Speaker
+	}
+
+	// LineSpoken is something said on a call. It exists only in drills, is shown
+	// live to whoever started the drill, and is never stored: see IsPassing.
+	LineSpoken struct {
+		CallID  domain.CallID
+		ByAgent bool
+		Text    string
+	}
 
 	// CallStarted means a call was answered.
-	CallStarted struct{ CallID domain.CallID }
+	CallStarted struct {
+		CallID domain.CallID
+		Caller domain.Caller
+	}
 
 	// CallEnded means a call is over.
-	CallEnded struct{ CallID domain.CallID }
+	CallEnded struct {
+		CallID domain.CallID
+		Caller domain.Caller
+	}
 
 	// SearcherAvailable means a caller will go and look.
 	SearcherAvailable struct{ Searcher domain.Searcher }
@@ -118,6 +157,8 @@ type (
 
 // EventType names each payload.
 func (SearchStarted) EventType() Type       { return TypeSearchStarted }
+func (VoiceChanged) EventType() Type        { return TypeVoiceChanged }
+func (LineSpoken) EventType() Type          { return TypeLineSpoken }
 func (CallStarted) EventType() Type         { return TypeCallStarted }
 func (CallEnded) EventType() Type           { return TypeCallEnded }
 func (SearcherAvailable) EventType() Type   { return TypeSearcherAvailable }

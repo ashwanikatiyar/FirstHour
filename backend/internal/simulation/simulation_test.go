@@ -24,7 +24,7 @@ func TestOneCallChangesAnother(t *testing.T) {
 		}
 		var moments []simulation.Moment
 		log := slog.New(slog.NewTextHandler(io.Discard, nil))
-		err = simulation.Run(t.Context(), cfg, log, simulation.Walter(), func(m simulation.Moment) {
+		err = simulation.Run(t.Context(), cfg, log, simulation.Everyone(), func(m simulation.Moment) {
 			moments = append(moments, m)
 		})
 		if err != nil {
@@ -48,9 +48,8 @@ func TestOneCallChangesAnother(t *testing.T) {
 		}
 
 		want := map[string]domain.Verdict{
-			"the airport":                domain.VerdictRejected,
-			"the park gate":              domain.VerdictCheck,
-			"the bench by the park gate": domain.VerdictConfirmed,
+			"the airport":   domain.VerdictRejected,
+			"the park gate": domain.VerdictConfirmed, // the last verdict: first it was only checked
 		}
 		for place, verdict := range want {
 			if verdicts[place] != verdict {
@@ -64,13 +63,13 @@ func TestOneCallChangesAnother(t *testing.T) {
 			t.Fatalf("%d redirects were heard, want 2", len(spoken))
 		}
 
-		daniel := said(t, moments, "Daniel, searcher", "I haven't seen him yet")
-		redirect := said(t, moments, "agent to Daniel, searcher", "One moment, I have news")
-		const sentence = 25 * 330 * time.Millisecond // Daniel's 25 words
-		if redirect < daniel+sentence {
+		daniel := said(t, moments, "Daniel", "I haven't seen him yet")
+		redirect := said(t, moments, "agent to Daniel", "One moment, I have news")
+		// Daniel's words are reported once he has finished them.
+		if redirect < daniel {
 			t.Errorf("the agent spoke at %v, while Daniel was still talking", redirect)
 		}
-		if wait := redirect - (daniel + sentence); wait > 5*time.Second {
+		if wait := redirect - daniel; wait > 5*time.Second {
 			t.Errorf("Daniel waited %v after he stopped talking, want at most 5s", wait)
 		}
 	})

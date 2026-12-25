@@ -31,7 +31,7 @@ func run() error {
 
 	fmt.Println("Practice drill. Every person and place is fictional. It plays in real time, for about a minute.")
 	log := logger.New(os.Stderr, max(cfg.App.LogLevel, slog.LevelWarn), false)
-	return simulation.Run(ctx, cfg, log, simulation.Walter(), func(m simulation.Moment) {
+	return simulation.Run(ctx, cfg, log, simulation.Everyone(), func(m simulation.Moment) {
 		if m.Spoken {
 			fmt.Printf("%5.1fs  %-28s %s\n", m.At.Seconds(), m.Who, m.What)
 		} else {

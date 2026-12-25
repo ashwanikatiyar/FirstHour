@@ -12,6 +12,8 @@ import (
 
 	"github.com/ashwanikatiyar/FirstHour/backend/internal/config"
 	"github.com/ashwanikatiyar/FirstHour/backend/internal/constants"
+	"github.com/ashwanikatiyar/FirstHour/backend/internal/drill"
+	"github.com/ashwanikatiyar/FirstHour/backend/internal/engine"
 	"github.com/ashwanikatiyar/FirstHour/backend/internal/handler"
 	"github.com/ashwanikatiyar/FirstHour/backend/internal/integration/telephony/twilio"
 	"github.com/ashwanikatiyar/FirstHour/backend/internal/middleware"
@@ -19,13 +21,18 @@ import (
 	"github.com/ashwanikatiyar/FirstHour/backend/internal/repository/postgres"
 	"github.com/ashwanikatiyar/FirstHour/backend/internal/route"
 	"github.com/ashwanikatiyar/FirstHour/backend/internal/service"
+	"github.com/ashwanikatiyar/FirstHour/backend/internal/shared/ratelimit"
+	"github.com/ashwanikatiyar/FirstHour/backend/internal/shared/signer"
+	"github.com/ashwanikatiyar/FirstHour/backend/internal/simulation"
 )
 
 // App is the assembled service.
 type App struct {
 	cfg    config.Config
 	log    *slog.Logger
-	engine *Engine
+	engine *engine.Engine
+	stage  *simulation.Stage
+	drills *service.DrillService
 	voice  *Voice       // nil when no phone account is set up
 	db     *postgres.DB // nil when nothing is kept
 	router http.Handler
@@ -46,7 +53,7 @@ func New(cfg config.Config, log *slog.Logger, changes ...Option) (*App, error) {
 		change(&chosen)
 	}
 	store := memory.NewStore()
-	app := &App{cfg: cfg, log: log, engine: NewEngine(cfg, log, store)}
+	app := &App{cfg: cfg, log: log, engine: engine.New(cfg, log, store)}
 	var usage service.UsageStore = store
 	var checkers []handler.Checker
 	if cfg.Database.Address.IsSet() {
@@ -57,9 +64,21 @@ func New(cfg config.Config, log *slog.Logger, changes ...Option) (*App, error) {
 		app.db, usage, checkers = db, db, append(checkers, db)
 		app.engine.Keep(db)
 	}
-	handlers := route.Handlers{Health: handler.NewHealth(log, checkers...)}
+	app.stage = simulation.NewStage(log, app.engine)
+	app.drills = service.NewDrillService(log, store, app.engine.Events(), drill.Walter, service.DrillLimits{
+		OpenFor: constants.DrillOpenFor, KeepFor: constants.DrillKeepFor, Most: constants.DrillMost,
+	})
+
+	tokens := signer.New() // drills live in memory, so their tokens may end with the process too
+	handlers := route.Handlers{
+		Health:       handler.NewHealth(log, checkers...),
+		Drill:        handler.NewDrill(log, app.drills, tokens, nil, ""),
+		AllowWebsite: middleware.AllowOrigin(cfg.HTTP.WebsiteURL),
+		LimitDrills:  middleware.Limit(ratelimit.New(constants.DrillsPerVisitor, constants.DrillsPeriod), cfg.HTTP.Proxies),
+	}
 	if cfg.Twilio.Enabled() {
-		app.voice = NewVoice(cfg, log, app.engine, store, usage, chosen.twilioAPI)
+		app.voice = NewVoice(cfg, log, app.engine, store, usage, app.drills, chosen.twilioAPI)
+		handlers.Drill = handler.NewDrill(log, app.drills, tokens, app.voice.budget, cfg.Twilio.From.E164())
 		handlers.Twilio = app.voice.Handler()
 		handlers.TwilioOnly = middleware.TwilioOnly(log, cfg.HTTP.PublicURL, twilio.NewVerifier(cfg.Twilio.AuthToken.Reveal()))
 	}
@@ -86,6 +105,10 @@ func (a *App) serve(ctx context.Context, listener net.Listener) error {
 	}
 	a.engine.Start(context.WithoutCancel(ctx))
 	defer a.engine.Stop()
+	defer a.stage.Close()
+	cleanCtx, stopCleaning := context.WithCancel(context.WithoutCancel(ctx))
+	defer stopCleaning()
+	go a.drills.Clean(cleanCtx)
 	if a.voice != nil {
 		defer a.voice.Close()
 	}

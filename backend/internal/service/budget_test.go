@@ -134,17 +134,28 @@ func callService(t *testing.T, dialer service.Dialer, daily int, numbers ...stri
 	}
 	limits := domain.UsageLimits{Daily: daily, Total: daily}
 	return service.NewCallService(log, store,
-		service.NewDrillService(store, bus, drill.Walter, 15*time.Minute), dialer,
+		service.NewDrillService(log, store, bus, drill.Walter, service.DrillLimits{OpenFor: 15 * time.Minute, KeepFor: 30 * time.Minute, Most: 10}), dialer,
 		service.NewBudgetService(store, true, limits, perCall), neighbors)
+}
+
+// answer takes a call and enters a code.
+func answer(t *testing.T, calls *service.CallService, providerID, code string) domain.Call {
+	t.Helper()
+	if err := calls.Answer(t.Context(), providerID); err != nil {
+		t.Fatal(err)
+	}
+	call, err := calls.Choose(t.Context(), providerID, code)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return call
 }
 
 func TestNeighborsAreCalledOneSecondApartUntilMinutesRunOut(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		dialer := &fakeDialer{}
 		calls := callService(t, dialer, 15, "+18165550111", "+18165550112", "+18165550113")
-		if _, err := calls.Answer(t.Context(), "CA-1"); err != nil {
-			t.Fatal(err)
-		}
+		answer(t, calls, "CA-1", "")
 		calls.Wait()
 		if len(dialer.to) != 2 { // the caller took five of the fifteen minutes
 			t.Fatalf("%d neighbors were called, want 2", len(dialer.to))
@@ -157,10 +168,7 @@ func TestNeighborsAreCalledOneSecondApartUntilMinutesRunOut(t *testing.T) {
 
 func TestALineCannotTakeAnotherCall(t *testing.T) {
 	calls := callService(t, &fakeDialer{}, 100)
-	call, err := calls.Answer(t.Context(), "CA-1")
-	if err != nil {
-		t.Fatal(err)
-	}
+	call := answer(t, calls, "CA-1", "")
 	if _, _, err := calls.Connect(t.Context(), call.ID, "CA-2"); apperror.CodeOf(err) != apperror.CodeForbidden {
 		t.Errorf("Connect() error = %v, want forbidden", err)
 	}

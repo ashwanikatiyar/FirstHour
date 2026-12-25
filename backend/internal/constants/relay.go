@@ -37,6 +37,13 @@ const (
 	TwilioMaxResponseBytes = 64 << 10
 )
 
+// Asking for a drill code.
+const (
+	GatherKeys    = "dtmf"
+	GatherTimeout = 5 * time.Second
+	QueryAttempt  = "attempt"
+)
+
 // TwilioFinalStatuses are the statuses after which a call cannot change.
 var TwilioFinalStatuses = []string{"completed", "busy", "no-answer", "failed", "canceled"}
 

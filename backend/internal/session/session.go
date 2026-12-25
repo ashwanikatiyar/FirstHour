@@ -39,20 +39,23 @@ type Dependencies struct {
 type Session struct {
 	Dependencies
 	callID  domain.CallID
+	person  domain.Caller
 	search  domain.Search
 	speaker Speaker
 	mailbox *queue.Queue[message]
 
 	// Everything below belongs to the goroutine in Run.
-	unread     []message // taken from the mailbox but not handled yet
-	caller     activity  // the caller is talking
-	thinking   activity  // the caller finished, and the agent is working out a reply
-	agent      activity  // the agent is talking, or is about to
-	turn       int       // counts what the caller said, to spot a late reply
-	voiceHeard bool      // the agent's latest words have begun to play
-	held       string    // a reply that waits to see if the caller says more
-	current    *delivery // the redirect being said now
-	pending    *delivery // the redirect waiting for its moment
+	unread     []message     // taken from the mailbox but not handled yet
+	caller     activity      // the caller is talking
+	thinking   activity      // the caller finished, and the agent is working out a reply
+	agent      activity      // the agent is talking, or is about to
+	turn       int           // counts what the caller said, to spot a late reply
+	saying     string        // the agent's latest words
+	voice      event.Speaker // who people watching a drill were last told about
+	voiceHeard bool          // the agent's latest words have begun to play
+	held       string        // a reply that waits to see if the caller says more
+	current    *delivery     // the redirect being said now
+	pending    *delivery     // the redirect waiting for its moment
 	lastHeard  *domain.Redirect
 	history    []Line    // what was said, newest last
 	leaveAt    time.Time // when the agent says goodbye
@@ -70,12 +73,14 @@ type delivery struct {
 }
 
 // New prepares a session. Nothing happens until Run.
-func New(callID domain.CallID, search domain.Search, speaker Speaker, deps Dependencies) *Session {
+func New(callID domain.CallID, person domain.Caller, search domain.Search, speaker Speaker, deps Dependencies) *Session {
 	return &Session{
 		Dependencies: deps,
 		callID:       callID,
+		person:       person,
 		search:       search,
 		speaker:      speaker,
+		voice:        event.SpeakerNobody,
 		mailbox:      queue.New[message](constants.SessionMailboxLimit),
 	}
 }
@@ -103,7 +108,7 @@ func (s *Session) Run(ctx context.Context) error {
 	defer cancel()
 	defer s.finish(context.WithoutCancel(ctx))
 
-	s.publish(ctx, event.CallStarted{CallID: s.callID})
+	s.publish(ctx, event.CallStarted{CallID: s.callID, Caller: s.person})
 	s.leaveAt = time.Now().Add(s.Timing.MaxLength)
 	if err := s.say(ctx, s.Phrasebook.Opening(s.search), false); err != nil {
 		return err
@@ -131,6 +136,7 @@ func (s *Session) Run(ctx context.Context) error {
 				if err := s.handle(ctx, received); err != nil {
 					return err
 				}
+				s.showSpeaker(ctx)
 			}
 		}
 		if s.leaving && (!s.agent.active || !time.Now().Before(s.leaveAt.Add(s.Timing.GoodbyeTime))) {
@@ -153,7 +159,7 @@ func (s *Session) handle(ctx context.Context, received message) error {
 	case CallerFinishedTurn:
 		s.onCallerFinished(ctx, m.Text)
 	case AgentStartedSpeaking:
-		s.onAgentStarted()
+		s.onAgentStarted(ctx)
 	case AgentFinishedSpeaking:
 		return s.onAgentFinished(ctx)
 	case understood:
@@ -225,6 +231,7 @@ func (s *Session) onCallerFinished(ctx context.Context, text string) {
 		Redirect: s.lastHeard, HeardAt: time.Now(),
 	}
 	s.remember(Line{Text: text})
+	s.show(ctx, event.LineSpoken{CallID: s.callID, Text: text})
 	number := s.turn
 	go func() { // slow work happens elsewhere, so the mailbox keeps moving
 		ctx, cancel := context.WithTimeout(ctx, s.Timing.UnderstandTimeout)
@@ -290,11 +297,12 @@ func (s *Session) onInterrupted(ctx context.Context, heard string) {
 	}
 }
 
-func (s *Session) onAgentStarted() {
+func (s *Session) onAgentStarted(ctx context.Context) {
 	if !s.agent.active || s.voiceHeard {
 		return
 	}
 	s.voiceHeard = true
+	s.show(ctx, event.LineSpoken{CallID: s.callID, ByAgent: true, Text: s.saying})
 	if s.current != nil {
 		s.current.startedAt = time.Now()
 	}
@@ -400,6 +408,7 @@ func (s *Session) untilCheck() time.Duration {
 func (s *Session) say(ctx context.Context, text string, replace bool) error {
 	s.agent.start()
 	s.voiceHeard = false
+	s.saying = text
 	s.remember(Line{ByAgent: true, Text: text})
 	if err := s.speaker.Say(ctx, Utterance{Text: text, ReplaceCurrent: replace}); err != nil {
 		return fmt.Errorf("speak on call: %w", err)
@@ -445,6 +454,28 @@ func (s *Session) publish(ctx context.Context, payload event.Payload) {
 	}
 }
 
+// showSpeaker tells people watching a drill when a different voice is heard.
+func (s *Session) showSpeaker(ctx context.Context) {
+	speaker := event.SpeakerNobody
+	switch {
+	case s.caller.active:
+		speaker = event.SpeakerCaller
+	case s.agent.active && s.voiceHeard:
+		speaker = event.SpeakerAgent
+	}
+	if speaker != s.voice {
+		s.voice = speaker
+		s.show(ctx, event.VoiceChanged{CallID: s.callID, Speaker: speaker})
+	}
+}
+
+// show publishes something meant only for people watching a drill.
+func (s *Session) show(ctx context.Context, payload event.Payload) {
+	if s.search.IsDrill {
+		s.publish(ctx, payload)
+	}
+}
+
 // finish reports everything the caller did not hear, so someone else can go.
 func (s *Session) finish(ctx context.Context) {
 	for _, d := range []*delivery{s.current, s.pending} {
@@ -457,7 +488,7 @@ func (s *Session) finish(ctx context.Context) {
 			s.undelivered(ctx, &delivery{redirect: m.redirect}, event.UndeliveredCallEnded)
 		}
 	}
-	s.publish(ctx, event.CallEnded{CallID: s.callID})
+	s.publish(ctx, event.CallEnded{CallID: s.callID, Caller: s.person})
 }
 
 func heardEnough(heard, text string, ratio float64) bool {

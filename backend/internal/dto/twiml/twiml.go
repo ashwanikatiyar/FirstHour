@@ -11,10 +11,21 @@ import (
 type (
 	// Response is a list of instructions.
 	Response struct {
-		XMLName xml.Name `xml:"Response"`
-		Say     string   `xml:"Say,omitempty"`
-		Connect *Connect `xml:"Connect,omitempty"`
-		Hangup  *Hangup  `xml:"Hangup,omitempty"`
+		XMLName  xml.Name `xml:"Response"`
+		Say      string   `xml:"Say,omitempty"`
+		Gather   *Gather  `xml:"Gather,omitempty"`
+		Redirect string   `xml:"Redirect,omitempty"`
+		Connect  *Connect `xml:"Connect,omitempty"`
+		Hangup   *Hangup  `xml:"Hangup,omitempty"`
+	}
+
+	// Gather asks for keys. Action is called with them as Digits.
+	Gather struct {
+		Action    string `xml:"action,attr"`
+		Input     string `xml:"input,attr"`
+		NumDigits int    `xml:"numDigits,attr"`
+		Timeout   int    `xml:"timeout,attr"`
+		Say       string `xml:"Say"`
 	}
 
 	// Connect joins the call to the agent. Action is called when the agent leaves.
@@ -65,6 +76,18 @@ func ConnectAgent(relayURL, endedURL, callID string) Response {
 			Parameters:           []Parameter{{Name: constants.RelayParameterCallID, Value: callID}},
 		},
 	}}
+}
+
+// AskForCode says words and waits for a drill code. If the caller presses
+// nothing, the call moves to the same address without digits.
+func AskForCode(words, address string) Response {
+	return Response{
+		Gather: &Gather{
+			Action: address, Input: constants.GatherKeys, NumDigits: constants.DrillCodeLength,
+			Timeout: int(constants.GatherTimeout.Seconds()), Say: words,
+		},
+		Redirect: address,
+	}
 }
 
 // Goodbye says something, if there is anything to say, and hangs up.

@@ -31,8 +31,12 @@ func NewJournalService(log *slog.Logger, journal Journal, keepFor time.Duration)
 	return &JournalService{log: log, journal: journal, keepFor: keepFor}
 }
 
-// Handle records one event.
+// Handle records one event, unless it holds what somebody said. The sequence
+// numbers of a stored drill therefore have gaps.
 func (s *JournalService) Handle(ctx context.Context, e event.Event) error {
+	if event.IsPassing(e.Payload.EventType()) {
+		return nil
+	}
 	ctx, cancel := context.WithTimeout(ctx, constants.JournalTimeout)
 	defer cancel()
 	if err := s.journal.Record(ctx, e); err != nil {

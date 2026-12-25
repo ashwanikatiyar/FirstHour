@@ -1,4 +1,6 @@
-package app
+// Package engine connects live calls, the event bus and the services. The server
+// and the simulation run the same engine; only the outside parts differ.
+package engine
 
 import (
 	"context"
@@ -21,8 +23,7 @@ type Store interface {
 	service.RosterStore
 }
 
-// Engine connects live calls, the event bus and the services. The server and
-// the simulation run the same engine; only the outside parts differ.
+// Engine runs searches.
 type Engine struct {
 	cfg       config.Config
 	log       *slog.Logger
@@ -33,10 +34,18 @@ type Engine struct {
 	cleaners  sync.WaitGroup
 	consumers sync.WaitGroup
 	cancel    context.CancelFunc
+	reactions []reaction
 }
 
-// NewEngine builds an engine around a store.
-func NewEngine(cfg config.Config, log *slog.Logger, store Store) *Engine {
+// reaction is something outside the engine that follows events.
+type reaction struct {
+	name   string
+	handle event.Handle
+	types  []event.Type
+}
+
+// New builds an engine around a store.
+func New(cfg config.Config, log *slog.Logger, store Store) *Engine {
 	bus := event.NewMemoryBus(log, constants.EventQueueLimit)
 	return &Engine{cfg: cfg, log: log, store: store, bus: bus, registry: session.NewRegistry(bus)}
 }
@@ -60,6 +69,9 @@ func (e *Engine) Start(ctx context.Context) {
 		e.consume(ctx, constants.EventConsumerJournal, journal.Handle)
 		e.cleaners.Go(func() { journal.Clean(ctx) })
 	}
+	for _, r := range e.reactions {
+		e.consume(ctx, r.name, r.handle, r.types...)
+	}
 	e.consume(ctx, constants.EventConsumerCalls, e.registry.Handle, event.TypeRedirectOrdered)
 }
 
@@ -70,6 +82,12 @@ func (e *Engine) consume(ctx context.Context, name string, handle event.Handle, 
 
 // Keep records everything that happens in a journal. Call it before Start.
 func (e *Engine) Keep(journal service.Journal) { e.journal = journal }
+
+// React passes events to handle, all of them if no type is given. Call it before
+// Start.
+func (e *Engine) React(name string, handle event.Handle, types ...event.Type) {
+	e.reactions = append(e.reactions, reaction{name: name, handle: handle, types: types})
+}
 
 // Stop lets the consumers finish the events that are waiting, but only for as
 // long as the server may take to stop.
@@ -83,8 +101,8 @@ func (e *Engine) Stop() {
 }
 
 // NewSession prepares a call that is wired to this engine.
-func (e *Engine) NewSession(id domain.CallID, search domain.Search, speaker session.Speaker, understander session.Understander, phrases session.Phrasebook) *session.Session {
-	return session.New(id, search, speaker, session.Dependencies{
+func (e *Engine) NewSession(id domain.CallID, caller domain.Caller, search domain.Search, speaker session.Speaker, understander session.Understander, phrases session.Phrasebook) *session.Session {
+	return session.New(id, caller, search, speaker, session.Dependencies{
 		Log:          e.log,
 		Events:       e.bus,
 		Understander: understander,

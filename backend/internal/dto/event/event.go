@@ -1,10 +1,12 @@
 // Package event defines search events as they are stored and as the live map
-// receives them. No field may hold a phone number or what a caller said.
+// receives them. No field may hold a phone number. What a caller said appears
+// only in Line, which is sent live during a drill and never stored.
 package event
 
 import "time"
 
-// Envelope surrounds every event. Sequence has no gaps within one search.
+// Envelope surrounds every event. Sent live, the sequence of one search has no
+// gaps, so a viewer can tell when it missed something.
 type Envelope struct {
 	Version    int       `json:"version"`
 	Sequence   int64     `json:"sequence"`
@@ -41,6 +43,27 @@ type (
 	Landmark struct {
 		ID string `json:"id"`
 		Place
+	}
+
+	// CallStarted introduces a call. Only simulated people have a name.
+	CallStarted struct {
+		CallID    string `json:"call_id"`
+		Name      string `json:"name,omitempty"`
+		Simulated bool   `json:"simulated"`
+		Position  *Point `json:"position,omitempty"`
+	}
+
+	// Voice says who is talking on a call: caller, agent or nobody.
+	Voice struct {
+		CallID  string `json:"call_id"`
+		Speaker string `json:"speaker"`
+	}
+
+	// Line is something said on a call. It is shown live and never stored.
+	Line struct {
+		CallID  string `json:"call_id"`
+		ByAgent bool   `json:"by_agent"`
+		Text    string `json:"text"`
 	}
 
 	// Call is about one call.

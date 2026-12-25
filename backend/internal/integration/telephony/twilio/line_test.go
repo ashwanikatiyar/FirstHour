@@ -85,9 +85,11 @@ func startCall(t *testing.T) *call {
 	bus := event.NewMemoryBus(log, 100)
 	c := &call{t: t, socket: &fakeSocket{toServer: make(chan []byte)}, bus: bus, events: bus.Subscribe("test")}
 	line := twilio.NewLine(log, c.socket)
-	c.session = session.New("call_1", domain.Search{ID: "srch_1"}, line, session.Dependencies{
+	understander := &scripted.Understander{}
+	understander.Expect("I'm by the library.", scripted.Answer{Reply: "Thank you."})
+	c.session = session.New("call_1", domain.Caller{}, domain.Search{ID: "srch_1"}, line, session.Dependencies{
 		Log: log, Events: bus, Phrasebook: phrases{},
-		Understander: scripted.Understander{Answers: map[string]scripted.Answer{"I'm by the library.": {Reply: "Thank you."}}},
+		Understander: understander,
 		Timing:       session.Timing{UnderstandTimeout: time.Second, StuckAfter: 30 * time.Second, RedirectAttempts: 2, HeardRatio: 0.8, MaxLength: time.Hour, AskAfter: time.Hour},
 	})
 	line.Connect(c.session)

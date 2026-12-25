@@ -21,27 +21,13 @@ func (p Pace) duration(text string) time.Duration {
 	return time.Duration(len(strings.Fields(text))) * p.Word
 }
 
-// Voice says who is talking.
-type Voice int
-
-// The two voices on a line.
-const (
-	VoiceAgent Voice = iota
-	VoiceCaller
-)
-
-// Listener hears each sentence when it starts, and is told when the agent stops
-// in the middle of one.
-type Listener interface {
-	Spoke(voice Voice, text string)
-	CutShort(text string)
-}
+// quietCheck is how often a caller listens for a gap.
+const quietCheck = 200 * time.Millisecond
 
 // Line is one simulated call. It works as the session's speaker.
 type Line struct {
-	pace     Pace
-	listener Listener
-	notify   func(session.Signal) error
+	pace   Pace
+	notify func(session.Signal) error
 
 	mu      sync.Mutex
 	waiting []string
@@ -52,8 +38,8 @@ type Line struct {
 var _ session.Speaker = (*Line)(nil)
 
 // NewLine returns a silent line.
-func NewLine(pace Pace, listener Listener) *Line {
-	return &Line{pace: pace, listener: listener, wake: make(chan struct{}, 1)}
+func NewLine(pace Pace) *Line {
+	return &Line{pace: pace, wake: make(chan struct{}, 1)}
 }
 
 // Connect joins the line to a session. Call it before Run.
@@ -117,9 +103,7 @@ func (l *Line) play(ctx context.Context, text string) {
 		return
 	}
 	l.signal(session.AgentStartedSpeaking{})
-	l.listener.Spoke(VoiceAgent, text)
 	if !sleep(ctx, l.pace.duration(text)) {
-		l.listener.CutShort(text)
 		return
 	}
 	l.signal(session.AgentFinishedSpeaking{})
@@ -128,9 +112,20 @@ func (l *Line) play(ctx context.Context, text string) {
 // CallerSays plays one sentence from the caller and returns when it ends.
 func (l *Line) CallerSays(ctx context.Context, text string) {
 	l.signal(session.CallerStartedSpeaking{})
-	l.listener.Spoke(VoiceCaller, text)
 	if sleep(ctx, l.pace.duration(text)) {
 		l.signal(session.CallerFinishedTurn{Text: text})
+	}
+}
+
+// WaitForQuiet returns once the agent is not talking, or ctx ends.
+func (l *Line) WaitForQuiet(ctx context.Context) {
+	for {
+		l.mu.Lock()
+		quiet := l.playing == nil && len(l.waiting) == 0
+		l.mu.Unlock()
+		if quiet || !sleep(ctx, quietCheck) {
+			return
+		}
 	}
 }
 
