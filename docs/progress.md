@@ -7,6 +7,6 @@ Newest first. Dates are in 2026 unless shown.
 - [x] Project setup and CI
 - [x] Config, constants, logger and errors
 - [x] Domain and sighting scoring
-- [ ] Event bus
+- [x] Event bus
 - [ ] Call sessions
 - [ ] Simulator with a cross-call redirect

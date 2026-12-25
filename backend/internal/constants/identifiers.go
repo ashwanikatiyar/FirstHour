@@ -2,12 +2,20 @@ package constants
 
 // Prefixes that make an identifier readable on its own in a log line.
 const (
-	IDPrefixRequest = "req"
+	IDPrefixRequest  = "req"
+	IDPrefixSearch   = "srch"
+	IDPrefixCall     = "call"
+	IDPrefixSighting = "sight"
+	IDPrefixRedirect = "rdir"
 )
 
 // Log field names.
 const (
 	LogKeyRequestID = "request_id"
+	LogKeySearchID  = "search_id"
+	LogKeyCallID    = "call_id"
+	LogKeyEvent     = "event"
+	LogKeyConsumer  = "consumer"
 	LogKeyError     = "error"
 	LogKeyMethod    = "method"
 	LogKeyPath      = "path"

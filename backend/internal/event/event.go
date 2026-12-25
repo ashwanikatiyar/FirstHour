@@ -1,0 +1,119 @@
+// Package event carries facts between the parts of a search. A live call never
+// refers to another live call: it publishes what it heard and receives orders,
+// so calls stay independent and the bus can later run across servers.
+package event
+
+import (
+	"context"
+	"time"
+
+	"github.com/ashwanikatiyar/FirstHour/backend/internal/constants"
+	"github.com/ashwanikatiyar/FirstHour/backend/internal/domain"
+)
+
+// Type names a kind of event.
+type Type string
+
+// Event types.
+const (
+	TypeCallStarted         Type = constants.EventCallStarted
+	TypeCallEnded           Type = constants.EventCallEnded
+	TypeSightingReported    Type = constants.EventSightingReported
+	TypeSightingScored      Type = constants.EventSightingScored
+	TypeRedirectOrdered     Type = constants.EventRedirectOrdered
+	TypeRedirectSpoken      Type = constants.EventRedirectSpoken
+	TypeRedirectUndelivered Type = constants.EventRedirectUndelivered
+	TypeSearchClosed        Type = constants.EventSearchClosed
+)
+
+// Payload is the content of an event. Each payload knows its own type, so an
+// event can never be published under the wrong name.
+type Payload interface{ EventType() Type }
+
+// Event is one fact about one search. Sequence starts at 1 for each search and
+// has no gaps, so a reader can tell when it missed something.
+type Event struct {
+	SearchID   domain.SearchID
+	Sequence   int64
+	OccurredAt time.Time
+	Payload    Payload
+}
+
+// Publisher sends events.
+type Publisher interface {
+	Publish(ctx context.Context, searchID domain.SearchID, payload Payload) error
+}
+
+// Subscription delivers events in the order they were published.
+type Subscription interface {
+	// Events is closed when the subscription ends.
+	Events() <-chan Event
+	Close()
+}
+
+// Bus sends and delivers events.
+type Bus interface {
+	Publisher
+	// Subscribe starts receiving the given types, or every type if none is
+	// given. The name identifies the subscriber in logs.
+	Subscribe(name string, types ...Type) Subscription
+}
+
+// UndeliveredReason says why a searcher did not hear a redirect.
+type UndeliveredReason string
+
+// Reasons a redirect was not heard.
+const (
+	UndeliveredCallEnded   UndeliveredReason = "call_ended"
+	UndeliveredExpired     UndeliveredReason = "expired"
+	UndeliveredReplaced    UndeliveredReason = "replaced"
+	UndeliveredInterrupted UndeliveredReason = "interrupted"
+	UndeliveredFailed      UndeliveredReason = "failed"
+)
+
+// Payloads.
+type (
+	// CallStarted means a call was answered.
+	CallStarted struct{ CallID domain.CallID }
+
+	// CallEnded means a call is over.
+	CallEnded struct{ CallID domain.CallID }
+
+	// SightingReported means a caller described seeing the person.
+	SightingReported struct{ Sighting domain.Sighting }
+
+	// SightingScored means the search decided how far to trust a sighting.
+	SightingScored struct {
+		Sighting   domain.Sighting
+		Assessment domain.Assessment
+	}
+
+	// RedirectOrdered means a searcher should be told to go somewhere.
+	RedirectOrdered struct{ Redirect domain.Redirect }
+
+	// RedirectSpoken means a searcher heard a redirect to the end.
+	RedirectSpoken struct {
+		Redirect   domain.Redirect
+		StartedAt  time.Time
+		FinishedAt time.Time
+	}
+
+	// RedirectUndelivered means a searcher did not hear a redirect.
+	RedirectUndelivered struct {
+		Redirect domain.Redirect
+		Reason   UndeliveredReason
+	}
+
+	// SearchClosed means the search is over.
+	SearchClosed struct{}
+)
+
+// EventType names each payload.
+func (CallStarted) EventType() Type         { return TypeCallStarted }
+func (CallEnded) EventType() Type           { return TypeCallEnded }
+func (SightingReported) EventType() Type    { return TypeSightingReported }
+func (SightingScored) EventType() Type      { return TypeSightingScored }
+func (RedirectOrdered) EventType() Type     { return TypeRedirectOrdered }
+func (RedirectSpoken) EventType() Type      { return TypeRedirectSpoken }
+func (RedirectUndelivered) EventType() Type { return TypeRedirectUndelivered }
+func (SearchClosed) EventType() Type        { return TypeSearchClosed }
