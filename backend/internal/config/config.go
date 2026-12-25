@@ -19,6 +19,8 @@ type Config struct {
 	Call   Call
 	Twilio Twilio
 	AI     AI
+	// Database is where the permanent record is kept.
+	Database Database
 }
 
 // App holds settings for the process as a whole.
@@ -65,6 +67,10 @@ type Twilio struct {
 	// agreed to be called.
 	Neighbors []domain.PhoneNumber
 }
+
+// Database holds the settings of the permanent record. Without an address,
+// everything is forgotten when the server stops.
+type Database struct{ Address Secret }
 
 // AI chooses the model that understands callers.
 type AI struct {
@@ -123,6 +129,11 @@ func Load(lookup Lookup) (Config, error) {
 		APIKey:          NewSecret(r.text(constants.EnvAIAPIKey, "")),
 		Model:           r.text(constants.EnvAIModel, ""),
 		ReasoningEffort: r.text(constants.EnvAIReasoningEffort, ""),
+	}
+	cfg.Database = Database{Address: NewSecret(r.text(constants.EnvDatabaseURL, ""))}
+	if cfg.App.IsProduction() && cfg.Twilio.Enabled() && !cfg.Database.Address.IsSet() {
+		// Call minutes counted only in memory would start again at zero on every restart.
+		r.fail(constants.EnvDatabaseURL, "is needed for real calls in production")
 	}
 	r.together("the AI model", constants.EnvAIAPIKey, constants.EnvAIModel)
 	if cfg.Twilio.Enabled() && !cfg.AI.APIKey.IsSet() {

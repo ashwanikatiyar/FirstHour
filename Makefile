@@ -1,6 +1,6 @@
 BACKEND := backend
 
-.PHONY: help run simulate aicheck build test lint fmt check
+.PHONY: help run simulate aicheck migrate build test lint fmt check
 
 help: ## List the available commands
 	@grep -E '^[a-z]+:.*##' $(MAKEFILE_LIST) | awk -F ':.*## ' '{printf "  %-10s %s\n", $$1, $$2}'
@@ -13,6 +13,9 @@ simulate: ## Play a practice search with simulated calls (about a minute)
 
 aicheck: ## Measure how well the AI model in .env understands callers
 	@set -a; [ ! -f .env ] || . ./.env; set +a; cd $(BACKEND) && go run ./cmd/aicheck
+
+migrate: ## Bring the database in .env up to date
+	@set -a; [ ! -f .env ] || . ./.env; set +a; cd $(BACKEND) && go run ./cmd/migrate
 
 build: ## Build all binaries into backend/bin
 	cd $(BACKEND) && go build -o bin/ ./cmd/...

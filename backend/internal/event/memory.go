@@ -82,6 +82,7 @@ func (b *MemoryBus) Subscribe(name string, types ...Type) Subscription {
 		queue: queue.New[Event](b.limit),
 		out:   make(chan Event),
 		done:  make(chan struct{}),
+		last:  make(chan struct{}),
 	}
 	subscription.detach = func() {
 		b.mu.Lock()
@@ -112,6 +113,19 @@ func (b *MemoryBus) Close() {
 	}
 }
 
+// Drain refuses new events but lets every subscriber finish what is waiting.
+// Their channels close after the last event.
+func (b *MemoryBus) Drain() {
+	b.mu.Lock()
+	b.closed = true
+	subscriptions := b.subscriptions
+	b.subscriptions = nil
+	b.mu.Unlock()
+	for subscription := range subscriptions {
+		close(subscription.last)
+	}
+}
+
 type memorySubscription struct {
 	name   string
 	types  []Type
@@ -119,7 +133,8 @@ type memorySubscription struct {
 	detach func()
 
 	out  chan Event
-	done chan struct{}
+	done chan struct{} // closed when the subscriber is gone
+	last chan struct{} // closed when no more events will come
 	once sync.Once
 }
 
@@ -139,11 +154,13 @@ func (s *memorySubscription) wants(kind Type) bool {
 
 func (s *memorySubscription) deliver() {
 	defer close(s.out)
-	for {
+	for ending := false; !ending; {
 		select {
 		case <-s.done:
 			return
 		case <-s.queue.Ready():
+		case <-s.last:
+			ending = true
 		}
 		for _, event := range s.queue.TakeAll() {
 			select {

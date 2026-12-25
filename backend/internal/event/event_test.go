@@ -149,3 +149,24 @@ func TestConsumeSurvivesErrorsAndPanics(t *testing.T) {
 		}
 	})
 }
+
+func TestDrainDeliversWhatIsWaiting(t *testing.T) {
+	bus := newBus(io.Discard, 100)
+	subscription := bus.Subscribe("slow")
+	for range 20 {
+		if err := bus.Publish(t.Context(), "srch_1", event.SearchClosed{}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	bus.Drain()
+	if err := bus.Publish(t.Context(), "srch_1", event.SearchClosed{}); !errors.Is(err, event.ErrBusClosed) {
+		t.Errorf("Publish() error = %v, want ErrBusClosed", err)
+	}
+	received := 0
+	for range subscription.Events() {
+		received++
+	}
+	if received != 20 {
+		t.Errorf("received %d events, want 20", received)
+	}
+}

@@ -8,6 +8,7 @@
 /backend/server
 /backend/simulate
 /backend/aicheck
+/backend/migrate
 *.test
 *.out
 coverage.*

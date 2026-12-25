@@ -4,6 +4,7 @@ import (
 	"context"
 	"log/slog"
 	"sync"
+	"time"
 
 	"github.com/ashwanikatiyar/FirstHour/backend/internal/config"
 	"github.com/ashwanikatiyar/FirstHour/backend/internal/constants"
@@ -28,7 +29,10 @@ type Engine struct {
 	store     Store
 	bus       *event.MemoryBus
 	registry  *session.Registry
+	journal   service.Journal // nil when nothing is kept
+	cleaners  sync.WaitGroup
 	consumers sync.WaitGroup
+	cancel    context.CancelFunc
 }
 
 // NewEngine builds an engine around a store.
@@ -43,6 +47,7 @@ func (e *Engine) Events() event.Bus { return e.bus }
 // Start begins reacting to events. Every subscription exists before Start
 // returns, so nothing published afterwards is missed.
 func (e *Engine) Start(ctx context.Context) {
+	ctx, e.cancel = context.WithCancel(ctx)
 	sightings := service.NewSightingService(e.log, e.store, e.bus, scoringRules(e.cfg.Search))
 	redirects := service.NewRedirectService(e.log, e.store, e.bus, e.cfg.Search.RedirectLifetime)
 	roster := service.NewRosterService(e.store)
@@ -50,6 +55,11 @@ func (e *Engine) Start(ctx context.Context) {
 	e.consume(ctx, constants.EventConsumerSighting, sightings.Handle, event.TypeSightingReported)
 	e.consume(ctx, constants.EventConsumerRedirect, redirects.Handle, event.TypeSearcherAvailable, event.TypeSightingScored, event.TypeRedirectUndelivered)
 	e.consume(ctx, constants.EventConsumerRoster, roster.Handle, event.TypeCallEnded)
+	if e.journal != nil {
+		journal := service.NewJournalService(e.log, e.journal, constants.JournalKeepDrills)
+		e.consume(ctx, constants.EventConsumerJournal, journal.Handle)
+		e.cleaners.Go(func() { journal.Clean(ctx) })
+	}
 	e.consume(ctx, constants.EventConsumerCalls, e.registry.Handle, event.TypeRedirectOrdered)
 }
 
@@ -58,10 +68,18 @@ func (e *Engine) consume(ctx context.Context, name string, handle event.Handle, 
 	e.consumers.Go(func() { event.Consume(ctx, e.log, subscription, handle) })
 }
 
-// Stop ends every subscription and waits for work in progress.
+// Keep records everything that happens in a journal. Call it before Start.
+func (e *Engine) Keep(journal service.Journal) { e.journal = journal }
+
+// Stop lets the consumers finish the events that are waiting, but only for as
+// long as the server may take to stop.
 func (e *Engine) Stop() {
-	e.bus.Close()
+	e.bus.Drain()
+	giveUp := time.AfterFunc(e.cfg.App.ShutdownTimeout, e.cancel)
+	defer giveUp.Stop()
 	e.consumers.Wait()
+	e.cancel()
+	e.cleaners.Wait()
 }
 
 // NewSession prepares a call that is wired to this engine.

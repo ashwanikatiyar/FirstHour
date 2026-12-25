@@ -22,7 +22,7 @@ var allowedImports = map[string][]string{
 	"shared":      {"constants"},
 	"config":      {"constants", "domain"},
 	"dto":         {},
-	"mapper":      {"dto", "domain"},
+	"mapper":      {"dto", "domain", "event"},
 	"middleware":  {"mapper"},
 	"handler":     {"dto", "mapper", "service", "domain"},
 	"route":       {"handler", "middleware"},
@@ -31,7 +31,7 @@ var allowedImports = map[string][]string{
 	"drill":       {"domain"},
 	"session":     {"domain", "event"},
 	"service":     {"domain", "event"},
-	"repository":  {"domain", "service"},
+	"repository":  {"domain", "service", "event", "mapper"},
 	"integration": {"domain", "session", "service", "dto", "prompt"},
 }
 

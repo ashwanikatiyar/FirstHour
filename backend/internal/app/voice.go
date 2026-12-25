@@ -27,7 +27,6 @@ var errStopping = errors.New("the server is stopping")
 type CallStore interface {
 	service.CallStore
 	service.DrillStore
-	service.UsageStore
 }
 
 // Voice runs real phone calls on the engine.
@@ -46,7 +45,7 @@ type Voice struct {
 
 // NewVoice connects the phone account to the engine. APIURL is where Twilio's
 // API lives, which tests replace.
-func NewVoice(cfg config.Config, log *slog.Logger, engine *Engine, store CallStore, apiURL string) *Voice {
+func NewVoice(cfg config.Config, log *slog.Logger, engine *Engine, store CallStore, usage service.UsageStore, apiURL string) *Voice {
 	phrases := prompt.English{}
 	v := &Voice{
 		log: log, engine: engine, stop: make(chan struct{}), understander: NewUnderstander(cfg.AI),
@@ -69,7 +68,7 @@ func NewVoice(cfg config.Config, log *slog.Logger, engine *Engine, store CallSto
 	})
 	drills := service.NewDrillService(store, engine.Events(), drill.Walter, constants.DrillOpenFor)
 	limits := domain.UsageLimits{Daily: cfg.Call.DailyMinutes, Total: cfg.Call.TotalMinutes}
-	budget := service.NewBudgetService(store, cfg.Call.Enabled, limits, cfg.Call.MaxLength)
+	budget := service.NewBudgetService(usage, cfg.Call.Enabled, limits, cfg.Call.MaxLength)
 	v.calls = service.NewCallService(log, store, drills, client, budget, cfg.Twilio.Neighbors)
 	return v
 }

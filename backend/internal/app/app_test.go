@@ -14,8 +14,11 @@ import (
 
 func TestServeAnswersThenStopsCleanly(t *testing.T) {
 	cfg := config.Config{App: config.App{ShutdownTimeout: time.Second}}
-	service := New(cfg, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	service, err := New(cfg, slog.New(slog.NewTextHandler(io.Discard, nil)))
 
+	if err != nil {
+		t.Fatal(err)
+	}
 	listener, err := (&net.ListenConfig{}).Listen(t.Context(), "tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)

@@ -15,6 +15,9 @@ const (
 	EventSearchClosed        = "search.closed"
 )
 
+// EventVersion is the version of the public event format.
+const EventVersion = 1
+
 // EventQueueLimit is how many events one subscriber may fall behind before new
 // ones are dropped. The limit protects memory; reaching it is logged as an error.
 const EventQueueLimit = 1024

@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/hmac"
 	"crypto/sha1" //nolint:gosec // imitates Twilio's signature
+	"database/sql"
 	"encoding/base64"
 	"encoding/json"
 	"encoding/xml"
@@ -23,6 +24,9 @@ import (
 
 	"github.com/ashwanikatiyar/FirstHour/backend/internal/config"
 	"github.com/ashwanikatiyar/FirstHour/backend/internal/dto/twiml"
+	"github.com/ashwanikatiyar/FirstHour/backend/internal/repository/postgres"
+	"github.com/ashwanikatiyar/FirstHour/backend/internal/repository/postgres/pgtest"
+	"github.com/ashwanikatiyar/FirstHour/backend/migrations"
 )
 
 const (
@@ -70,7 +74,10 @@ func startWorld(t *testing.T, settings map[string]string) *world {
 	if err != nil {
 		t.Fatal(err)
 	}
-	service := New(cfg, slog.New(slog.NewTextHandler(io.Discard, nil)), WithTwilioAPI(api.URL))
+	service, err := New(cfg, slog.New(slog.NewTextHandler(io.Discard, nil)), WithTwilioAPI(api.URL))
+	if err != nil {
+		t.Fatal(err)
+	}
 	listener, err := (&net.ListenConfig{}).Listen(t.Context(), "tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
@@ -370,4 +377,40 @@ func TestASightingOnOnePhoneRedirectsAnother(t *testing.T) {
 	baker.says("I saw him at the park gate.")
 	baker.hears("That really helps")
 	daniel.hears("may have just been seen at the park gate")
+}
+
+func TestMinutesAndSearchesSurviveARestart(t *testing.T) {
+	address := pgtest.New(t)
+	db, err := postgres.Open(address)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = db.Close() }()
+	if _, err := db.Migrate(t.Context(), migrations.Files); err != nil {
+		t.Fatal(err)
+	}
+	settings := map[string]string{"DATABASE_URL": address, "CALL_DAILY_MINUTES": "5"}
+
+	first := startWorld(t, settings)
+	_, answer := first.webhook("/twilio/voice/inbound", url.Values{"CallSid": {"CA-1"}})
+	first.openRelay("CA-1", callIDFrom(t, answer)).hears("Walter")
+	first.stop()
+
+	inside, err := sql.Open("postgres", address)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = inside.Close() }()
+	var kept string
+	if err := inside.QueryRowContext(t.Context(), `SELECT string_agg(type, ' ' ORDER BY sequence) FROM search_events`).Scan(&kept); err != nil {
+		t.Fatal(err)
+	}
+	if kept != "search.started call.started call.ended" {
+		t.Errorf("the record holds %q, including what happened while stopping", kept)
+	}
+
+	second := startWorld(t, settings) // one minute was used, so five more do not fit
+	if _, refused := second.webhook("/twilio/voice/inbound", url.Values{"CallSid": {"CA-2"}}); refused.Connect != nil {
+		t.Error("the server forgot the minutes that were used before the restart")
+	}
 }

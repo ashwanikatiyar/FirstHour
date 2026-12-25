@@ -20,6 +20,7 @@ const (
 	EventConsumerSighting = "sighting service"
 	EventConsumerRoster   = "roster service"
 	EventConsumerCalls    = "live calls"
+	EventConsumerJournal  = "journal"
 )
 
 // Limits used to score a sighting. See domain.ScoringRules.

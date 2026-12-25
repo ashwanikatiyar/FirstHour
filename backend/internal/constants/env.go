@@ -23,6 +23,8 @@ const (
 	EnvTwilioPhoneNumber = "TWILIO_PHONE_NUMBER"
 	EnvCallNeighbors     = "CALL_NEIGHBORS"
 
+	EnvDatabaseURL = "DATABASE_URL"
+
 	EnvAIBaseURL         = "AI_BASE_URL"
 	EnvAIAPIKey          = "AI_API_KEY" //nolint:gosec // the name of a setting, not a secret
 	EnvAIModel           = "AI_MODEL"

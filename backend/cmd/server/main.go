@@ -29,5 +29,9 @@ func run() error {
 	defer stop()
 
 	log := logger.New(os.Stdout, cfg.App.LogLevel, cfg.App.IsProduction())
-	return app.New(cfg, log).Run(ctx)
+	service, err := app.New(cfg, log)
+	if err != nil {
+		return err
+	}
+	return service.Run(ctx)
 }

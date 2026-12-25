@@ -30,9 +30,17 @@ these three moments:
 3. Daniel confirms the sighting, and only then is Mei told as well.
 
 The simulated calls and the prepared AI answers stand in for Twilio and a real
-model, which come next. The search, scoring and call handling are the real code.
+model. The search, scoring and call handling are the real code.
 
-`make test` runs every test, and `make help` lists the other commands.
+## Use real phones
+
+The server also takes real calls through Twilio and understands callers with an AI
+model. Follow the [two-phone test](docs/two-phone-test.md), which explains every
+account and setting. Limits on call minutes are on by default.
+
+`make test` runs every test. The database tests need a Postgres server, named in
+`TEST_DATABASE_URL`, and are skipped without one. `make help` lists the other
+commands.
 
 ## License
 

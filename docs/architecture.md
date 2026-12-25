@@ -131,8 +131,10 @@ firsthour/
         memory/       in-memory version for tests and simulation
       integration/
         telephony/    twilio and simulator
-        ai/           nebius and scripted fake
+        ai/           any model with the OpenAI chat format, and a scripted fake
       prompt/         agent wording and prompt templates
+      drill/          the practice search
+      evaluation/     sentences that measure an AI model
       simulation/     a full practice search with simulated calls
       shared/         logger, apperror, httpx, validate, id, phone, secure
     migrations/
@@ -198,15 +200,15 @@ These are goals to measure in the two-phone test, not results.
 | Redirect ordered to first spoken word, when nobody is talking | 1 second |
 | Whole path, end of sentence to redirect heard | 5 seconds at most |
 
-The map and the database never sit on this path. Events are written to Postgres by a buffered writer after the redirect has gone out.
+The map and the database never sit on this path. The state of a live search is kept in memory. The journal service listens to the same events and writes them to Postgres, so a slow or sleeping database delays nobody.
 
 ### When something fails
 
 | Failure | Response |
 | --- | --- |
-| Relay connection drops | Twilio reconnects and replays recent messages; the session reloads its state from the registry |
+| Relay connection drops | Now: an apology, and the call ends. Planned: Twilio reconnects and replays recent messages; the session reloads its state from the registry |
 | AI is slow or down | After a timeout, the agent asks one fixed question and keeps the call going |
-| Server restarts | Active searches are restored from the database and searchers are called back |
+| Server restarts | Now: live calls end properly, and minutes and records are kept. Planned: active searches are restored from the database and searchers are called back |
 | Caller goes silent | The session runs its own timer, asks once if they are there, then ends politely |
 
 ## API and message contracts
@@ -257,11 +259,11 @@ Live map messages share one envelope, with a version and a sequence number so a 
 }
 ```
 
-Event types: `search.started`, `call.started`, `call.ended`, `sighting.reported`, `sighting.scored`, `redirect.ordered`, `redirect.spoken`, `redirect.undelivered`, `person.found`, `family.joined`, `search.closed`.
+Event types: `search.started`, `call.started`, `call.ended`, `searcher.available`, `sighting.reported`, `sighting.scored`, `redirect.ordered`, `redirect.spoken`, `redirect.undelivered`, `person.found`, `family.joined`, `search.closed`.
 
 ## Data model
 
-Postgres holds eight tables, and a search is the parent of everything that happens during it.
+Postgres holds nine tables, and a search is the parent of everything that happens during it. `searches`, `calls`, `sightings`, `search_events` and `call_usage` exist now. The other four arrive with enrollment in push 4.
 
 | Table | Holds | Key fields |
 | --- | --- | --- |
@@ -274,6 +276,7 @@ Postgres holds eight tables, and a search is the parent of everything that happe
 | `sightings` | One reported sighting | search, call, point, seen at, direction, clothing match, score, status |
 | `search_events` | Append-only timeline used by the map and replay | search, sequence, type, payload |
 
+- `call_usage` holds the minutes set aside for, or used by, each call. It outlives the search, because the total limit counts every call ever made.
 - IDs are sortable and prefixed, such as `srch_` and `call_`, so a log line is readable on its own.
 - Migrations are plain numbered SQL files, applied by a separate command and never automatically by a running server.
 - Drills and real searches share tables but are separated by `is_drill`, and a drill can never dial an enrolled neighbor.
