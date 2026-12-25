@@ -326,6 +326,7 @@ The worst misuse is someone pretending a person is missing in order to find them
 | --- | --- |
 | Stalker starts a search for someone | A real search needs a profile registered in advance and a family passphrase. Caller ID alone is never accepted, because it can be faked |
 | Caller tries to learn where the person is | Neighbors hear only the place they should check. Only the verified family contact hears sightings |
+| One caller confirms their own false report | A phone counts as one person, however often it calls. It is recognized by a keyed alias that lives in memory only, and callers who hide their number count as one person together |
 | Caller tricks the AI with instructions | Speech is treated as data. The AI can only fill a fixed set of fields, and Go code decides what happens |
 | Fake Twilio requests | Signature checked on every webhook and on the [relay socket handshake](https://www.twilio.com/docs/voice/conversationrelay/onboarding) |
 | Someone runs up the phone bill | Dialing only to opted-in numbers, a limit per call, a daily minute budget and an off switch |

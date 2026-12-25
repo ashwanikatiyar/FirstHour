@@ -82,7 +82,7 @@ func New(cfg config.Config, log *slog.Logger, changes ...Option) (*App, error) {
 		LimitDrills:  middleware.Limit(ratelimit.New(constants.DrillsPerVisitor, constants.DrillsPeriod), cfg.HTTP.Proxies),
 	}
 	if cfg.Twilio.Enabled() {
-		app.voice = NewVoice(cfg, log, app.engine, store, usage, app.drills, chosen.twilioAPI)
+		app.voice = NewVoice(cfg, log, app.engine, store, usage, app.drills, tokens, chosen.twilioAPI)
 		handlers.Drill = handler.NewDrill(log, app.drills, tokens, app.voice.budget, cfg.Twilio.From.E164())
 		handlers.Twilio = app.voice.Handler()
 		handlers.TwilioOnly = middleware.TwilioOnly(log, cfg.HTTP.PublicURL, twilio.NewVerifier(cfg.Twilio.AuthToken.Reveal()))

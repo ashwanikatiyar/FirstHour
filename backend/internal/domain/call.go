@@ -22,6 +22,7 @@ type Call struct {
 	Direction Direction
 	// ProviderID is the phone company's own name for the call.
 	ProviderID string
+	Witness    WitnessID
 	CreatedAt  time.Time
 }
 
@@ -31,9 +32,13 @@ type PhoneNumber struct{ digits string }
 
 var e164 = regexp.MustCompile(`^\+[1-9][0-9]{7,14}$`)
 
-// ParsePhoneNumber checks a number written in international form.
+// ParsePhoneNumber checks a number written in international form. It returns no
+// number at all for anything else.
 func ParsePhoneNumber(text string) (PhoneNumber, bool) {
-	return PhoneNumber{text}, e164.MatchString(text)
+	if !e164.MatchString(text) {
+		return PhoneNumber{}, false
+	}
+	return PhoneNumber{text}, true
 }
 
 // E164 returns the full number, for dialing only.

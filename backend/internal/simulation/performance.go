@@ -91,7 +91,7 @@ func (p *performance) passOn(news event.Subscription) {
 func (p *performance) call(ctx context.Context, person *player) {
 	ears := &scripted.Understander{ThinkTime: thinkTime}
 	line := simulator.NewLine(simulator.Pace{Word: wordTime, VoiceDelay: voiceDelay})
-	caller := domain.Caller{Name: person.Name, Simulated: true, Position: person.At}
+	caller := domain.Caller{Name: person.Name, Simulated: true, Position: person.At, Searching: person.Searches}
 	live := p.engine.NewSession(person.callID, caller, p.search, line, ears, prompt.English{})
 	line.Connect(live)
 
@@ -107,11 +107,6 @@ func (p *performance) call(ctx context.Context, person *player) {
 			p.log.WarnContext(ctx, "a simulated call failed", slog.Any(constants.LogKeyError, err))
 		}
 	})
-	if person.Searches && person.At != nil {
-		available := event.SearcherAvailable{Searcher: domain.Searcher{CallID: person.callID, Position: *person.At}}
-		_ = p.engine.Events().Publish(ctx, p.search.ID, available) // fails only when the server stops
-	}
-
 	p.speak(ctx, person, line, ears, ended)
 	line.HangUp()
 	<-ended

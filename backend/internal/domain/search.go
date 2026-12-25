@@ -9,6 +9,9 @@ type (
 	SightingID string
 	RedirectID string
 	LandmarkID string
+	// WitnessID stands for one person across calls. It is made from their phone
+	// number and cannot be turned back into it.
+	WitnessID string
 )
 
 // Subject is the missing person, described the way a neighbor would see them.

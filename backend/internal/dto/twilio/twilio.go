@@ -7,11 +7,12 @@ import (
 	"time"
 )
 
-// Voice is a webhook about a call. It leaves out the phone numbers on purpose:
-// the service has no use for them.
+// Voice is a webhook about a call. From serves only to recognize the same phone
+// again, and must never be stored or logged.
 type Voice struct {
 	AccountSID    string
 	CallSID       string
+	From          string
 	CallStatus    string
 	CallDuration  time.Duration
 	SessionStatus string
@@ -25,6 +26,7 @@ func DecodeVoice(form url.Values) Voice {
 	return Voice{
 		AccountSID:    form.Get("AccountSid"),
 		CallSID:       form.Get("CallSid"),
+		From:          form.Get("From"),
 		CallStatus:    form.Get("CallStatus"),
 		CallDuration:  time.Duration(max(seconds, 0)) * time.Second,
 		SessionStatus: form.Get("SessionStatus"),

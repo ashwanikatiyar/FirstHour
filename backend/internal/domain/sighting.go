@@ -46,6 +46,16 @@ type Sighting struct {
 	Appearance Match
 	Certainty  Certainty
 	ReportedAt time.Time
+	Witness    WitnessID
+}
+
+// Source says who reported this. Without a known phone, each call counts as a
+// different person.
+func (s Sighting) Source() WitnessID {
+	if s.Witness != "" {
+		return s.Witness
+	}
+	return WitnessID(s.CallID)
 }
 
 // Assessment explains how far a sighting is trusted.

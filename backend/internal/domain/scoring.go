@@ -111,18 +111,32 @@ func (r ScoringRules) reachable(last Observation, s Sighting) bool {
 	return last.Point.DistanceTo(s.Point) <= walked+r.PlaceTolerance
 }
 
-// corroborated reports whether a different caller described the same place at
-// about the same time. A caller repeating their own report does not count.
+// corroborated reports whether a different person described the same place at
+// about the same time. Somebody who repeats their own report does not count, not
+// even if they hang up and call again.
 func (r ScoringRules) corroborated(s Sighting, earlier []Sighting) bool {
 	for _, other := range earlier {
-		independent := other.CallID != s.CallID
-		sameTime := s.SeenAt.Sub(other.SeenAt).Abs() <= r.CorroborationWindow
-		samePlace := s.Point.DistanceTo(other.Point) <= r.CorroborationDistance
-		if independent && sameTime && samePlace && other.Appearance != MatchNo {
+		if other.Source() != s.Source() && r.agree(s, other) && other.Appearance != MatchNo {
 			return true
 		}
 	}
 	return false
+}
+
+// Repeats returns the earlier report that this person is only adding to, as
+// people do when they answer a question about it.
+func (r ScoringRules) Repeats(s Sighting, earlier []Sighting) (Sighting, bool) {
+	for _, other := range earlier {
+		if other.Source() == s.Source() && r.agree(s, other) {
+			return other, true
+		}
+	}
+	return Sighting{}, false
+}
+
+// agree reports whether two sightings are about the same place and time.
+func (r ScoringRules) agree(a, b Sighting) bool {
+	return a.SeenAt.Sub(b.SeenAt).Abs() <= r.CorroborationWindow && a.Point.DistanceTo(b.Point) <= r.CorroborationDistance
 }
 
 func rejected(code ReasonCode) Assessment {

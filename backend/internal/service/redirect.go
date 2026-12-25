@@ -53,7 +53,7 @@ func (s *RedirectService) Handle(ctx context.Context, e event.Event) error {
 	case event.SightingScored:
 		switch payload.Assessment.Verdict {
 		case domain.VerdictCheck:
-			return s.sendNearest(ctx, payload.Sighting)
+			return s.sendFirst(ctx, payload.Sighting)
 		case domain.VerdictConfirmed:
 			return s.sendEveryone(ctx, payload.Sighting)
 		case domain.VerdictStored, domain.VerdictRejected:
@@ -82,13 +82,25 @@ func (s *RedirectService) welcome(ctx context.Context, searchID domain.SearchID,
 	return s.sendIfStillNews(ctx, sighting)
 }
 
+// sendFirst sends somebody to a sighting unless somebody has been sent already.
+func (s *RedirectService) sendFirst(ctx context.Context, sighting domain.Sighting) error {
+	asked, err := s.store.RedirectsFor(ctx, sighting.ID)
+	if err != nil {
+		return fmt.Errorf("load redirects: %w", err)
+	}
+	if len(asked) > 0 {
+		return nil
+	}
+	return s.sendNearest(ctx, sighting)
+}
+
 func (s *RedirectService) sendNearest(ctx context.Context, sighting domain.Sighting) error {
 	candidates, err := s.candidates(ctx, sighting)
 	if err != nil {
 		return err
 	}
 	if len(candidates) == 0 {
-		s.log.WarnContext(ctx, "no searcher is free to check a sighting", slog.String("sighting_id", string(sighting.ID)))
+		s.log.InfoContext(ctx, "no searcher is free to check a sighting", slog.String("sighting_id", string(sighting.ID)))
 		return nil
 	}
 	return s.order(ctx, sighting, candidates[0].CallID, news{})

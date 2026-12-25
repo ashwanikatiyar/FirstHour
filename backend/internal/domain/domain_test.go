@@ -164,3 +164,22 @@ func TestACallerWhoWasWrongCannotSendAnyoneAlone(t *testing.T) {
 		t.Errorf("with a second caller: %+v, want check", backed)
 	}
 }
+
+func TestOnePersonCannotConfirmThemselvesByCallingTwice(t *testing.T) {
+	first, second := strongSighting(), strongSighting()
+	first.ID, first.CallID, first.Witness = "sight_1", "call_1", "phone_a"
+	second.ID, second.CallID, second.Witness = "sight_2", "call_2", "phone_a"
+	if got := rules.Assess(second, last, []domain.Sighting{first}, 0, now); got.Verdict != domain.VerdictCheck {
+		t.Errorf("same phone twice: %s, want check", got.Verdict)
+	}
+	if known, repeats := rules.Repeats(second, []domain.Sighting{first}); !repeats || known.ID != "sight_1" {
+		t.Errorf("Repeats() = %v, %v; want the first report", known.ID, repeats)
+	}
+	second.Witness = "phone_b"
+	if got := rules.Assess(second, last, []domain.Sighting{first}, 0, now); got.Verdict != domain.VerdictConfirmed {
+		t.Errorf("two phones: %s, want confirmed", got.Verdict)
+	}
+	if _, repeats := rules.Repeats(second, []domain.Sighting{first}); repeats {
+		t.Error("another person's report was taken for a repetition")
+	}
+}

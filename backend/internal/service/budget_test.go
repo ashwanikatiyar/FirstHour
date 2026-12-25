@@ -17,6 +17,7 @@ import (
 	"github.com/ashwanikatiyar/FirstHour/backend/internal/repository/memory"
 	"github.com/ashwanikatiyar/FirstHour/backend/internal/service"
 	"github.com/ashwanikatiyar/FirstHour/backend/internal/shared/apperror"
+	"github.com/ashwanikatiyar/FirstHour/backend/internal/shared/signer"
 )
 
 const perCall = 5 * time.Minute
@@ -135,16 +136,16 @@ func callService(t *testing.T, dialer service.Dialer, daily int, numbers ...stri
 	limits := domain.UsageLimits{Daily: daily, Total: daily}
 	return service.NewCallService(log, store,
 		service.NewDrillService(log, store, bus, drill.Walter, service.DrillLimits{OpenFor: 15 * time.Minute, KeepFor: 30 * time.Minute, Most: 10}), dialer,
-		service.NewBudgetService(store, true, limits, perCall), neighbors)
+		service.NewBudgetService(store, true, limits, perCall), signer.New(), neighbors)
 }
 
-// answer takes a call and enters a code.
-func answer(t *testing.T, calls *service.CallService, providerID, code string) domain.Call {
+// answer takes a call from somebody without a code.
+func answer(t *testing.T, calls *service.CallService) domain.Call {
 	t.Helper()
-	if err := calls.Answer(t.Context(), providerID); err != nil {
+	if err := calls.Answer(t.Context(), "CA-1", domain.PhoneNumber{}); err != nil {
 		t.Fatal(err)
 	}
-	call, err := calls.Choose(t.Context(), providerID, code)
+	call, err := calls.Choose(t.Context(), "CA-1", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -155,7 +156,7 @@ func TestNeighborsAreCalledOneSecondApartUntilMinutesRunOut(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		dialer := &fakeDialer{}
 		calls := callService(t, dialer, 15, "+18165550111", "+18165550112", "+18165550113")
-		answer(t, calls, "CA-1", "")
+		answer(t, calls)
 		calls.Wait()
 		if len(dialer.to) != 2 { // the caller took five of the fifteen minutes
 			t.Fatalf("%d neighbors were called, want 2", len(dialer.to))
@@ -168,11 +169,35 @@ func TestNeighborsAreCalledOneSecondApartUntilMinutesRunOut(t *testing.T) {
 
 func TestALineCannotTakeAnotherCall(t *testing.T) {
 	calls := callService(t, &fakeDialer{}, 100)
-	call := answer(t, calls, "CA-1", "")
+	call := answer(t, calls)
 	if _, _, err := calls.Connect(t.Context(), call.ID, "CA-2"); apperror.CodeOf(err) != apperror.CodeForbidden {
 		t.Errorf("Connect() error = %v, want forbidden", err)
 	}
 	if _, search, err := calls.Connect(t.Context(), call.ID, "CA-1"); err != nil || search.ID != call.SearchID {
 		t.Errorf("Connect() = %v, %v", search.ID, err)
+	}
+}
+
+func TestStoppingTheServerStopsDialing(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		dialer := &fakeDialer{}
+		calls := callService(t, dialer, 100, "+18165550111", "+18165550112", "+18165550113")
+		answer(t, calls)
+		time.Sleep(time.Millisecond) // the first neighbor is being called
+		calls.Close()
+		if len(dialer.to) != 1 {
+			t.Errorf("%d neighbors were called, want 1", len(dialer.to))
+		}
+	})
+}
+
+func TestAFinishedCallIsForgotten(t *testing.T) {
+	calls := callService(t, &fakeDialer{}, 100)
+	call := answer(t, calls)
+	if err := calls.Finished(t.Context(), "CA-1", time.Minute); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := calls.Connect(t.Context(), call.ID, "CA-1"); apperror.CodeOf(err) != apperror.CodeNotFound {
+		t.Errorf("Connect() error = %v, want not found", err)
 	}
 }

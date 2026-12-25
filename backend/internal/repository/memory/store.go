@@ -106,6 +106,14 @@ func (s *Store) SaveCall(_ context.Context, call domain.Call) error {
 	return nil
 }
 
+// DeleteCall forgets a call that is over.
+func (s *Store) DeleteCall(_ context.Context, id domain.CallID) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	delete(s.calls, id)
+	return nil
+}
+
 // Call returns one call.
 func (s *Store) Call(_ context.Context, id domain.CallID) (domain.Call, error) {
 	s.mu.RLock()
@@ -188,22 +196,40 @@ func (s *Store) ActiveSearchers(_ context.Context, id domain.SearchID) ([]domain
 	return slices.Clone(s.searchers[id]), nil
 }
 
-// SaveSighting records a sighting and what was decided about it.
+// SaveSighting records a sighting and what was decided about it. It replaces the
+// one with the same ID.
 func (s *Store) SaveSighting(_ context.Context, sighting domain.Sighting, assessment domain.Assessment) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.sightings = append(s.sightings, scored{sighting: sighting, verdict: assessment.Verdict})
+	saved := scored{sighting: sighting, verdict: assessment.Verdict}
+	if i := s.indexOf(sighting.ID); i >= 0 {
+		s.sightings[i] = saved
+	} else {
+		s.sightings = append(s.sightings, saved)
+	}
 	return nil
+}
+
+// Verdict returns what was decided about a sighting, if it is known.
+func (s *Store) Verdict(_ context.Context, id domain.SightingID) (domain.Verdict, bool, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	if i := s.indexOf(id); i >= 0 {
+		return s.sightings[i].verdict, true, nil
+	}
+	return "", false, nil
+}
+
+func (s *Store) indexOf(id domain.SightingID) int {
+	return slices.IndexFunc(s.sightings, func(saved scored) bool { return saved.sighting.ID == id })
 }
 
 // Sighting returns one sighting.
 func (s *Store) Sighting(_ context.Context, id domain.SightingID) (domain.Sighting, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	for _, saved := range s.sightings {
-		if saved.sighting.ID == id {
-			return saved.sighting, nil
-		}
+	if i := s.indexOf(id); i >= 0 {
+		return s.sightings[i].sighting, nil
 	}
 	return domain.Sighting{}, apperror.New(apperror.CodeNotFound, "This sighting does not exist.")
 }
@@ -221,13 +247,13 @@ func (s *Store) UsableSightings(_ context.Context, id domain.SearchID) ([]domain
 	return usable, nil
 }
 
-// NotFound counts the reports of one caller where nobody was found.
-func (s *Store) NotFound(_ context.Context, search domain.SearchID, by domain.CallID) (int, error) {
+// NotFound counts the reports of one person where nobody was found.
+func (s *Store) NotFound(_ context.Context, search domain.SearchID, by domain.WitnessID) (int, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	count := 0
 	for _, saved := range s.sightings {
-		if saved.sighting.SearchID == search && saved.sighting.CallID == by && saved.verdict == domain.VerdictNotFound {
+		if saved.sighting.SearchID == search && saved.sighting.Source() == by && saved.verdict == domain.VerdictNotFound {
 			count++
 		}
 	}
@@ -238,13 +264,12 @@ func (s *Store) NotFound(_ context.Context, search domain.SearchID, by domain.Ca
 func (s *Store) MarkNotFound(_ context.Context, id domain.SightingID) (domain.Sighting, bool, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	for i, saved := range s.sightings {
-		if saved.sighting.ID == id && saved.verdict == domain.VerdictCheck {
-			s.sightings[i].verdict = domain.VerdictNotFound
-			return saved.sighting, true, nil
-		}
+	i := s.indexOf(id)
+	if i < 0 || s.sightings[i].verdict != domain.VerdictCheck {
+		return domain.Sighting{}, false, nil
 	}
-	return domain.Sighting{}, false, nil
+	s.sightings[i].verdict = domain.VerdictNotFound
+	return s.sightings[i].sighting, true, nil
 }
 
 // LeadsFollowed returns the sightings that this caller was sent to check.

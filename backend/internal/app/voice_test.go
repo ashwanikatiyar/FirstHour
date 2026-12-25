@@ -439,3 +439,42 @@ func TestMinutesAndSearchesSurviveARestart(t *testing.T) {
 		t.Error("the server forgot the minutes that were used before the restart")
 	}
 }
+
+// One prankster with one phone calls twice into the same drill.
+func TestOnePhoneCannotConfirmItsOwnReport(t *testing.T) {
+	for name, test := range map[string]struct{ first, second, want string }{
+		"same phone":     {"+18165550121", "+18165550121", "check"},
+		"hidden numbers": {"anonymous", "", "check"},
+		"two phones":     {"+18165550121", "+18165550122", "confirmed"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			w := startWorld(t, nil)
+			drill := w.startDrill("nobody")
+			v := w.watch(drill.SearchID, drill.ViewToken, 0)
+			verdict := ""
+			for i, from := range []string{test.first, test.second} {
+				sid := []string{"CA-1", "CA-2"}[i]
+				_, asked := w.webhook("/twilio/voice/inbound", url.Values{"CallSid": {sid}, "From": {from}})
+				p := w.openRelay(sid, callIDFrom(t, w.enter(sid, drill.Code, asked)))
+				p.hears("Walter")
+				p.says("I saw him at the park gate.")
+				p.hears("That really helps")
+				// Whatever is decided is decided long before the reply is spoken.
+				for thanked := false; !thanked; {
+					envelope, closed := v.next()
+					if closed != 0 {
+						t.Fatalf("the socket closed with %d", closed)
+					}
+					payload, _ := envelope.Payload.(map[string]any)
+					if assessment, scored := payload["assessment"].(map[string]any); scored {
+						verdict, _ = assessment["verdict"].(string)
+					}
+					thanked = payload["text"] == "That really helps."
+				}
+			}
+			if verdict != test.want {
+				t.Errorf("verdict = %q, want %q", verdict, test.want)
+			}
+		})
+	}
+}

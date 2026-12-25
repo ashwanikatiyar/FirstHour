@@ -17,9 +17,12 @@ type SightingStore interface {
 	Search(ctx context.Context, id domain.SearchID) (domain.Search, error)
 	// UsableSightings returns every sighting of a search that may still be true.
 	UsableSightings(ctx context.Context, id domain.SearchID) ([]domain.Sighting, error)
+	// SaveSighting adds a sighting, or replaces the one with the same ID.
 	SaveSighting(ctx context.Context, sighting domain.Sighting, assessment domain.Assessment) error
-	// NotFound counts the reports of one caller where nobody was found.
-	NotFound(ctx context.Context, search domain.SearchID, by domain.CallID) (int, error)
+	// Verdict returns what was decided about a sighting, if it is known.
+	Verdict(ctx context.Context, id domain.SightingID) (domain.Verdict, bool, error)
+	// NotFound counts the reports of one person where nobody was found.
+	NotFound(ctx context.Context, search domain.SearchID, by domain.WitnessID) (int, error)
 	// MarkNotFound withdraws a sighting that one searcher was sent to check. It
 	// returns false for any other, such as one that has been confirmed since.
 	MarkNotFound(ctx context.Context, id domain.SightingID) (domain.Sighting, bool, error)
@@ -71,7 +74,14 @@ func (s *SightingService) score(ctx context.Context, sighting domain.Sighting) e
 		return fmt.Errorf("load sightings: %w", err)
 	}
 
-	notFound, err := s.store.NotFound(ctx, sighting.SearchID, sighting.CallID)
+	if known, repeats := s.rules.Repeats(sighting, earlier); repeats {
+		sighting.ID = known.ID
+	}
+	before, known, err := s.store.Verdict(ctx, sighting.ID)
+	if err != nil {
+		return fmt.Errorf("load verdict: %w", err)
+	}
+	notFound, err := s.store.NotFound(ctx, sighting.SearchID, sighting.Source())
 	if err != nil {
 		return fmt.Errorf("count reports that led nowhere: %w", err)
 	}
@@ -85,6 +95,9 @@ func (s *SightingService) score(ctx context.Context, sighting domain.Sighting) e
 		if err := s.store.SetLastTrusted(ctx, sighting.SearchID, seen); err != nil {
 			return fmt.Errorf("update last trusted place: %w", err)
 		}
+	}
+	if known && before == assessment.Verdict {
+		return nil // the caller only added detail, and nothing changes because of it
 	}
 	s.log.InfoContext(ctx, "sighting scored",
 		slog.String("sighting_id", string(sighting.ID)),

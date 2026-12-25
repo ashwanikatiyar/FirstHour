@@ -15,6 +15,8 @@ import (
 const (
 	keyBytes  = 32
 	separator = "."
+	// aliasPrefix keeps an alias from ever being valid as a signature.
+	aliasPrefix = "alias\x00"
 )
 
 // Signer signs and checks tokens with one key.
@@ -44,6 +46,12 @@ func (s *Signer) Verify(token, subject string, now time.Time) bool {
 	}
 	seconds, err := strconv.ParseInt(expiry, 10, 64)
 	return err == nil && now.Before(time.Unix(seconds, 0))
+}
+
+// Alias returns a name for a value that is always the same here and cannot be
+// turned back into the value.
+func (s *Signer) Alias(value string) string {
+	return base64.RawURLEncoding.EncodeToString(s.mac(aliasPrefix + value))
 }
 
 func (s *Signer) mac(content string) []byte {

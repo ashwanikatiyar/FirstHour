@@ -40,7 +40,7 @@ type Voice struct {
 
 // NewVoice connects the phone account to the engine. APIURL is where Twilio's
 // API lives, which tests replace.
-func NewVoice(cfg config.Config, log *slog.Logger, running *engine.Engine, store service.CallStore, usage service.UsageStore, drills *service.DrillService, apiURL string) *Voice {
+func NewVoice(cfg config.Config, log *slog.Logger, running *engine.Engine, store service.CallStore, usage service.UsageStore, drills *service.DrillService, alias service.Aliaser, apiURL string) *Voice {
 	phrases := prompt.English{}
 	v := &Voice{
 		log: log, engine: running, stop: make(chan struct{}), understander: NewUnderstander(cfg.AI),
@@ -66,7 +66,7 @@ func NewVoice(cfg config.Config, log *slog.Logger, running *engine.Engine, store
 	})
 	limits := domain.UsageLimits{Daily: cfg.Call.DailyMinutes, Total: cfg.Call.TotalMinutes}
 	v.budget = service.NewBudgetService(usage, cfg.Call.Enabled, limits, cfg.Call.MaxLength)
-	v.calls = service.NewCallService(log, store, drills, client, v.budget, cfg.Twilio.Neighbors)
+	v.calls = service.NewCallService(log, store, drills, client, v.budget, alias, cfg.Twilio.Neighbors)
 	return v
 }
 
@@ -121,7 +121,7 @@ func (v *Voice) RunLine(ctx context.Context, connection socket.Socket) error {
 	}()
 
 	line := twilio.NewLine(v.log, connection)
-	live := v.engine.NewSession(call.ID, domain.Caller{}, search, line, v.understander, prompt.English{})
+	live := v.engine.NewSession(call.ID, domain.Caller{Witness: call.Witness}, search, line, v.understander, prompt.English{})
 	line.Connect(live)
 	lineEnded := make(chan error, 1)
 	go func() { lineEnded <- line.Run(lineCtx) }()
@@ -156,7 +156,7 @@ func (v *Voice) Close() {
 	}
 	v.mu.Unlock()
 	v.live.Wait()
-	v.calls.Wait()
+	v.calls.Close()
 }
 
 func publicAddress(public *url.URL, scheme, path string) string {

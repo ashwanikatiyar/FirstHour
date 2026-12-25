@@ -34,4 +34,7 @@ type Caller struct {
 	Name      string // only simulated people have one
 	Simulated bool
 	Position  *Point // where they are, if known when the call starts
+	Searching bool   // they are out looking from the start
+	// Witness is never shown. It is empty if nothing is known about the phone.
+	Witness WitnessID
 }

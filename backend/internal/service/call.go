@@ -17,6 +17,7 @@ import (
 type CallStore interface {
 	Search(ctx context.Context, id domain.SearchID) (domain.Search, error)
 	SaveCall(ctx context.Context, call domain.Call) error
+	DeleteCall(ctx context.Context, id domain.CallID) error
 	Call(ctx context.Context, id domain.CallID) (domain.Call, error)
 	CallByProvider(ctx context.Context, providerID string) (domain.Call, bool, error)
 }
@@ -27,6 +28,9 @@ type Dialer interface {
 	Dial(ctx context.Context, callID domain.CallID, to domain.PhoneNumber) (providerID string, err error)
 }
 
+// Aliaser replaces a value by a name that cannot be turned back into it.
+type Aliaser interface{ Alias(value string) string }
+
 // CallService connects phone calls to searches.
 type CallService struct {
 	log    *slog.Logger
@@ -34,22 +38,29 @@ type CallService struct {
 	drills *DrillService
 	dialer Dialer
 	budget *BudgetService
+	alias  Aliaser
 	// neighbors are the only numbers that may ever be dialed.
 	neighbors []domain.PhoneNumber
 
 	answering sync.Mutex // the phone company may announce one call twice
 	dialing   sync.WaitGroup
+	stop      chan struct{}
+	stopOnce  sync.Once
 }
 
 // NewCallService builds the service. Every number in neighbors must have agreed
 // to be called.
-func NewCallService(log *slog.Logger, store CallStore, drills *DrillService, dialer Dialer, budget *BudgetService, neighbors []domain.PhoneNumber) *CallService {
-	return &CallService{log: log, store: store, drills: drills, dialer: dialer, budget: budget, neighbors: neighbors}
+func NewCallService(log *slog.Logger, store CallStore, drills *DrillService, dialer Dialer, budget *BudgetService, alias Aliaser, neighbors []domain.PhoneNumber) *CallService {
+	return &CallService{
+		log: log, store: store, drills: drills, dialer: dialer, budget: budget, alias: alias, neighbors: neighbors,
+		stop: make(chan struct{}),
+	}
 }
 
-// Answer accepts an incoming call. It belongs to no search until the caller has
+// Answer accepts an incoming call. From is only used to recognize the same phone
+// again, and callers who hide their number count as one person. The call belongs to no search until the caller has
 // chosen one.
-func (s *CallService) Answer(ctx context.Context, providerID string) error {
+func (s *CallService) Answer(ctx context.Context, providerID string, from domain.PhoneNumber) error {
 	s.answering.Lock()
 	defer s.answering.Unlock()
 
@@ -60,7 +71,7 @@ func (s *CallService) Answer(ctx context.Context, providerID string) error {
 	if known {
 		return nil
 	}
-	call := domain.Call{ID: newCallID(), Direction: domain.DirectionInbound, ProviderID: providerID, CreatedAt: time.Now()}
+	call := domain.Call{ID: newCallID(), Direction: domain.DirectionInbound, ProviderID: providerID, Witness: s.witness(from), CreatedAt: time.Now()}
 	if err := s.budget.Reserve(ctx, call.ID); err != nil {
 		return err
 	}
@@ -152,18 +163,40 @@ func (s *CallService) Finished(ctx context.Context, providerID string, lasted ti
 	if !found {
 		return apperror.New(apperror.CodeNotFound, "This call does not exist.")
 	}
-	return s.budget.Settle(ctx, call.ID, lasted)
+	if err := s.budget.Settle(ctx, call.ID, lasted); err != nil {
+		return err
+	}
+	if err := s.store.DeleteCall(ctx, call.ID); err != nil {
+		return fmt.Errorf("forget call: %w", err)
+	}
+	return nil
 }
 
 // Wait returns once no more numbers are being dialed.
 func (s *CallService) Wait() { s.dialing.Wait() }
 
+// Close stops dialing, so nobody is called by a server that is about to end.
+func (s *CallService) Close() {
+	s.stopOnce.Do(func() { close(s.stop) })
+	s.dialing.Wait()
+}
+
+func (s *CallService) witness(number domain.PhoneNumber) domain.WitnessID {
+	return domain.WitnessID(s.alias.Alias(number.E164()))
+}
+
 // callNeighbors dials everyone in turn. One number that fails does not stop the
 // others.
 func (s *CallService) callNeighbors(ctx context.Context, searchID domain.SearchID) {
 	for i, number := range s.neighbors {
+		pause := time.Duration(0)
 		if i > 0 {
-			time.Sleep(constants.OutreachPause)
+			pause = constants.OutreachPause
+		}
+		select {
+		case <-s.stop:
+			return
+		case <-time.After(pause):
 		}
 		if err := s.dial(ctx, searchID, number); err != nil {
 			s.log.ErrorContext(ctx, "could not call a neighbor", slog.Any("number", number), slog.Any(constants.LogKeyError, err))
@@ -175,7 +208,7 @@ func (s *CallService) callNeighbors(ctx context.Context, searchID domain.SearchI
 }
 
 func (s *CallService) dial(ctx context.Context, searchID domain.SearchID, number domain.PhoneNumber) error {
-	call := domain.Call{ID: newCallID(), SearchID: searchID, Direction: domain.DirectionOutbound, CreatedAt: time.Now()}
+	call := domain.Call{ID: newCallID(), SearchID: searchID, Direction: domain.DirectionOutbound, Witness: s.witness(number), CreatedAt: time.Now()}
 	if err := s.budget.Reserve(ctx, call.ID); err != nil {
 		return err
 	}

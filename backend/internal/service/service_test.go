@@ -65,16 +65,22 @@ func (f *fixture) ordered(payload event.Payload) []domain.Redirect {
 	f.t.Helper()
 	f.must(f.redirects.Handle(f.t.Context(), event.Event{SearchID: "srch_1", Payload: payload}))
 	var orders []domain.Redirect
-	for {
-		synctest.Wait()
-		select {
-		case e := <-f.events:
-			if p, ok := e.Payload.(event.RedirectOrdered); ok {
-				orders = append(orders, p.Redirect)
-			}
-		default:
-			return orders
+	for e, more := f.next(); more; e, more = f.next() {
+		if p, ok := e.Payload.(event.RedirectOrdered); ok {
+			orders = append(orders, p.Redirect)
 		}
+	}
+	return orders
+}
+
+// next returns the next event, or false once there are no more.
+func (f *fixture) next() (event.Event, bool) {
+	synctest.Wait()
+	select {
+	case e := <-f.events:
+		return e, true
+	default:
+		return event.Event{}, false
 	}
 }
 
@@ -181,14 +187,12 @@ func TestAnEmptyPlaceWithdrawsTheReport(t *testing.T) {
 		empty := event.Event{SearchID: "srch_1", Payload: event.PlaceEmpty{CallID: order.CallID, Redirect: order}}
 		f.must(sightings.Handle(t.Context(), empty))
 		f.must(sightings.Handle(t.Context(), empty)) // said twice
-		synctest.Wait()
 
 		withdrawn := 0
-		for len(f.events) > 0 || withdrawn == 0 {
-			if e := <-f.events; e.Payload.EventType() == event.TypeSightingNotFound {
+		for e, more := f.next(); more; e, more = f.next() {
+			if e.Payload.EventType() == event.TypeSightingNotFound {
 				withdrawn++
 			}
-			synctest.Wait()
 		}
 		usable, err := f.store.UsableSightings(t.Context(), "srch_1")
 		f.must(err)
@@ -219,6 +223,48 @@ func TestTheWitnessIsThankedOnceSomebodyIsFound(t *testing.T) {
 		}
 		if thanked != 1 || len(orders) != 3 { // the two other searchers are told as well
 			t.Errorf("%d thanks in %d orders, want 1 in 3", thanked, len(orders))
+		}
+	})
+}
+
+// People answer questions about what they saw, and the AI model then reports it
+// again. Nobody may be sent twice because of that.
+func TestAddingDetailDoesNotSendAnybodyTwice(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		f := setUp(t)
+		rules := domain.ScoringRules{
+			CheckAt: 50, ConfirmAt: 85, RecentWithin: 10 * time.Minute, MaxWalkingSpeed: 1.8, PlaceTolerance: 150,
+			CorroborationDistance: 250, CorroborationWindow: 15 * time.Minute, StaleAfter: 45 * time.Minute, ClockTolerance: time.Minute,
+		}
+		sightings := service.NewSightingService(slog.New(slog.NewTextHandler(io.Discard, nil)), f.store, f.bus, rules)
+		sent, scored := 0, 0
+		say := func(id domain.SightingID, appearance domain.Match) {
+			s := f.sighting
+			s.ID, s.CallID, s.Appearance, s.Place, s.Point = id, "witness", appearance, "the church", north(-700)
+			f.must(sightings.Handle(t.Context(), event.Event{SearchID: "srch_1", Payload: event.SightingReported{Sighting: s}}))
+			for {
+				e, more := f.next()
+				if !more {
+					return
+				}
+				if p, ok := e.Payload.(event.SightingScored); ok {
+					scored++
+					f.must(f.redirects.Handle(t.Context(), e))
+					if p.Sighting.ID != "first" {
+						t.Errorf("the report became %s, want the first one to be updated", p.Sighting.ID)
+					}
+				}
+				if _, ok := e.Payload.(event.RedirectOrdered); ok {
+					sent++
+				}
+			}
+		}
+		say("first", domain.MatchUnknown)
+		say("second", domain.MatchYes)
+		say("third", domain.MatchNo) // now they are unsure about the clothes
+		say("fourth", domain.MatchYes)
+		if sent != 1 || scored != 3 {
+			t.Errorf("%d people were sent after %d verdicts, want 1 after 3 changes of mind", sent, scored)
 		}
 	})
 }

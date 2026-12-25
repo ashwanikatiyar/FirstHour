@@ -109,6 +109,9 @@ func (s *Session) Run(ctx context.Context) error {
 	defer s.finish(context.WithoutCancel(ctx))
 
 	s.publish(ctx, event.CallStarted{CallID: s.callID, Caller: s.person})
+	if s.person.Searching && s.person.Position != nil {
+		s.publish(ctx, event.SearcherAvailable{Searcher: domain.Searcher{CallID: s.callID, Position: *s.person.Position}})
+	}
 	s.leaveAt = time.Now().Add(s.Timing.MaxLength)
 	if err := s.say(ctx, s.Phrasebook.Opening(s.search), false); err != nil {
 		return err
@@ -440,6 +443,7 @@ func (s *Session) sighting(facts Facts) domain.Sighting {
 		Appearance: facts.Appearance,
 		Certainty:  facts.Certainty,
 		ReportedAt: time.Now(),
+		Witness:    s.person.Witness,
 	}
 }
 

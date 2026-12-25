@@ -72,7 +72,9 @@ func saveSighting(ctx context.Context, tx *sql.Tx, p event.SightingScored) error
 	s := p.Sighting
 	if _, err := tx.ExecContext(ctx, `
 		INSERT INTO sightings (id, search_id, call_id, place, lat, lng, direction, seen_at, reported_at, score, verdict)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) ON CONFLICT DO NOTHING`,
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+		ON CONFLICT (id) DO UPDATE SET call_id = excluded.call_id, direction = excluded.direction, seen_at = excluded.seen_at,
+			score = excluded.score, verdict = excluded.verdict`,
 		string(s.ID), string(s.SearchID), string(s.CallID), s.Place, s.Point.Latitude, s.Point.Longitude,
 		s.Direction, s.SeenAt, s.ReportedAt, p.Assessment.Score, string(p.Assessment.Verdict)); err != nil {
 		return err
