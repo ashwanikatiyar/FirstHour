@@ -101,7 +101,7 @@ Dependencies point inward: routes know handlers, handlers know services, service
 | Integration | `internal/integration` | Twilio, AI provider and simulator adapters | Leak provider types outward |
 | DTO and mapper | `internal/dto`, `internal/mapper` | Boundary types, and conversion to and from the domain | Hold behavior |
 
-Interfaces live in the package that uses them, which is standard Go practice and keeps the arrows pointing inward. A linter rule fails the build if a layer imports something it must not.
+Interfaces live in the package that uses them, which is standard Go practice and keeps the arrows pointing inward. A test fails the build if a layer imports something it must not.
 
 ### Folder structure
 

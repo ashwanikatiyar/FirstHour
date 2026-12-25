@@ -5,8 +5,8 @@ BACKEND := backend
 help: ## List the available commands
 	@grep -E '^[a-z]+:.*##' $(MAKEFILE_LIST) | awk -F ':.*## ' '{printf "  %-10s %s\n", $$1, $$2}'
 
-run: ## Start the API server
-	cd $(BACKEND) && go run ./cmd/server
+run: ## Start the API server, using .env if it exists
+	@set -a; [ ! -f .env ] || . ./.env; set +a; cd $(BACKEND) && go run ./cmd/server
 
 build: ## Build all binaries into backend/bin
 	cd $(BACKEND) && go build -o bin/ ./cmd/...
