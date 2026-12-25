@@ -6,7 +6,7 @@ const API = "http://localhost:8080";
 /** The real site against the real server. Only the phone account is missing. */
 export default defineConfig({
   testDir: "e2e",
-  timeout: 120_000,
+  timeout: 150_000,
   forbidOnly: Boolean(process.env.CI),
   use: {
     baseURL: SITE,

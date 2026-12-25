@@ -13,6 +13,7 @@ web-setup: ## Install the website's packages
 	cd $(FRONTEND) && npm ci
 
 web: ## Start the website on port 3000
+	@[ -f $(FRONTEND)/node_modules/.package-lock.json ] || { echo 'The packages are missing. Run "make web-setup" first and wait until it is done.'; exit 1; }
 	cd $(FRONTEND) && npm run dev
 
 web-check: ## Check, test and build the website

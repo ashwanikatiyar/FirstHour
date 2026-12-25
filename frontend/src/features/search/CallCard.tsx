@@ -10,6 +10,7 @@ interface Props {
 
 export function CallCard({ call, waiting, newsFrom }: Props) {
   const role = [call.simulated && "Simulated", call.searching && "out looking"].filter(Boolean).join(", ");
+  const greeting = call.lines.find(({ byAgent }) => byAgent);
   return (
     <li className={styles.card} data-call={call.id} data-ended={call.ended} data-news={Boolean(newsFrom)}>
       <div className={styles.head}>
@@ -21,7 +22,7 @@ export function CallCard({ call, waiting, newsFrom }: Props) {
       </div>
       <ol className={styles.lines}>
         {call.lines.slice(-LINES_SHOWN).map((line) => (
-          <li key={line.sequence} data-agent={line.byAgent}>
+          <li key={line.sequence} data-agent={line.byAgent} data-greeting={line === greeting}>
             <span className={styles.who}>{line.byAgent ? "Agent" : call.name}</span>
             {line.text}
           </li>

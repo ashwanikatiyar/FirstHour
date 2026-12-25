@@ -16,6 +16,7 @@ test("a visitor watches one call change another", async ({ page }) => {
 
   await expect(page.getByRole("heading", { name: "Walter is found" })).toBeVisible({ timeout: 40_000 });
   await expect(page.locator(".map-pin", { hasText: "Walter is here" })).toBeVisible();
+  await expect(page.getByText(/What Rosa saw reached Daniel/)).toBeVisible({ timeout: 45_000 });
   const { violations } = await new AxeBuilder({ page }).exclude(".maplibregl-map").analyze();
   expect(violations.map(({ id }) => id)).toEqual([]);
 

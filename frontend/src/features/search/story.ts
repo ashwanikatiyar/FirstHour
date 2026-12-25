@@ -11,10 +11,15 @@ type Scored = Extract<EventDto, { type: "sighting.scored" }>["payload"];
 type Ordered = Extract<EventDto, { type: "redirect.ordered" }>["payload"];
 
 const REJECTED: Record<string, string> = {
-  not_reachable_on_foot: "Nobody could have walked that far, so no one is sent.",
-  time_in_future: "The time cannot be right, so no one is sent.",
-  invalid_place: "The place cannot be right, so no one is sent.",
+  not_reachable_on_foot: "nobody could have walked that far",
+  time_in_future: "the time cannot be right",
+  invalid_place: "the place cannot be right",
 };
+
+/** Why a report was refused, to follow the word "because". */
+export function whyRejected(reasons: string[]): string {
+  return reasons.map((code) => REJECTED[code]).find(Boolean) ?? "it cannot be right";
+}
 
 /** Says what an event means, in one or two plain sentences. */
 export function describe(state: SearchState, event: EventDto): Told | undefined {
@@ -24,6 +29,10 @@ export function describe(state: SearchState, event: EventDto): Told | undefined 
       return plain(`${subject} is missing. Last seen at ${event.payload.last_seen.name}.`);
     case "searcher.available":
       return plain(`${nameOf(state, event.payload.call_id)} is out looking.`);
+    case "call.started": {
+      const live = state.calls.filter(({ ended }) => !ended).length;
+      return plain(live === 1 ? "The agent is on the phone with one person." : `The agent is on the phone with ${live} people at once.`);
+    }
     case "sighting.scored":
       return describeSighting(state, subject, event.payload);
     case "sighting.not_found":
@@ -59,11 +68,13 @@ function describeSighting(state: SearchState, subject: string, sighting: Scored)
     case "check":
       return news(`${claim} One searcher will check.`);
     case "stored":
-      return plain(`${claim} It is too uncertain to send anyone.`);
-    case "rejected": {
-      const why = sighting.assessment.reasons.map(({ code }) => REJECTED[code]).find(Boolean);
-      return plain(`${claim} ${why ?? "It cannot be right, so no one is sent."}`);
-    }
+      return plain(
+        sighting.assessment.reasons.some(({ code }) => code === "older_than_last_known")
+          ? `${claim} That was before he was last seen, so it changes nothing.`
+          : `${claim} It is too uncertain to send anyone.`,
+      );
+    case "rejected":
+      return plain(`${claim} No one is sent, because ${whyRejected(sighting.assessment.reasons.map(({ code }) => code))}.`);
   }
 }
 

@@ -3,6 +3,7 @@ import type { EventDto } from "@/dto/event";
 import { drillEvents } from "@/test/drill";
 import { emptySearch, linksOf, nameOf, reduce, waitingFor } from "./model";
 import { toScene } from "./scene";
+import { summarize } from "./summarize";
 
 /** Replays the recorded drill until an event matches. */
 function until(match: (event: EventDto) => boolean) {
@@ -34,7 +35,7 @@ describe("a recorded drill", () => {
 
   it("explains why a prank moves nobody", () => {
     expect(whole.story.map(({ text }) => text)).toContain(
-      "Leo reports Walter at the airport. Nobody could have walked that far, so no one is sent.",
+      "Leo reports Walter at the airport. No one is sent, because nobody could have walked that far.",
     );
   });
 
@@ -75,5 +76,25 @@ describe("events outside the recording", () => {
     expect(toScene(after).routes).toHaveLength(0);
     expect(toScene(after).reports.every(({ trusted }) => !trusted)).toBe(true);
     expect(after.story.at(-1)?.text).toBe("Daniel found nobody at the park gate. That report no longer counts.");
+  });
+});
+
+describe("the summary of a drill", () => {
+  it("waits until every call is over", () => {
+    expect(summarize(until(({ type }) => type === "call.ended"))).toEqual([]);
+  });
+
+  it("says what each call changed", () => {
+    expect(summarize(whole)).toEqual([
+      expect.stringMatching(/^What Rosa saw reached Daniel in the middle of another call\. The agent held it for \d+ seconds, until Daniel had finished talking\.$/),
+      "What Daniel saw reached Mei in the middle of another call.",
+      "Leo's report moved nobody, because nobody could have walked that far.",
+      expect.stringMatching(/^Walter was found \d+ seconds after the first report\.$/),
+    ]);
+  });
+
+  it("calls everybody in the story by the right name", () => {
+    expect(whole.story.map(({ text }) => text)).toContain("Daniel is out looking.");
+    expect(whole.story.map(({ text }) => text).join()).not.toContain("Caller");
   });
 });

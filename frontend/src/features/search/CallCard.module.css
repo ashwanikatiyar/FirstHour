@@ -66,6 +66,15 @@
   color: var(--slate);
 }
 
+/* Every call starts with the same greeting, so two rows of it are enough. The
+   rest stays in the page for screen readers. */
+.lines li[data-greeting="true"] {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
 .lines:empty {
   display: none;
 }

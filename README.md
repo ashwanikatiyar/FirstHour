@@ -42,6 +42,9 @@ make web-setup  # once: the website's packages
 make web        # terminal 2: http://localhost:3000
 ```
 
+If `web-setup` stops with "directory not empty" on a Mac, close the Finder window that
+shows this folder, delete `frontend/node_modules` and run it again.
+
 Choose **Watch a search**. Every call is a card, a blue wire shows news on its way
 from one call to another, and the map shows who goes where.
 

@@ -2,6 +2,19 @@
 
 Newest first. Dates are in 2026 unless shown.
 
+## Review after push 3
+
+- [x] One phone counts as one person, so nobody can confirm their own report by
+      calling twice or hiding their number
+- [x] A witness who answers questions updates their report, and nobody is sent twice
+- [x] Finished calls are forgotten, nobody is dialed while the server stops, and every
+      address has a limit per visitor
+- [x] The page sums up a finished drill, and the greeting no longer fills the screen
+- [x] CI looks for known vulnerabilities
+
+Checked with 60 drills at once, which is 240 simulated calls: all of them ended with
+Walter found, no event was lost and the race detector found nothing.
+
 ## Push 3: the drill page
 
 - [x] API to start a drill, with a four-digit code for each, so that nobody shares one

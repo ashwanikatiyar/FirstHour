@@ -28,6 +28,8 @@ export interface Sighting {
   callId: string;
   place: Place;
   verdict: Verdict;
+  /** Codes of the signals behind the verdict. */
+  reasons: string[];
 }
 
 export interface Redirect {
@@ -38,6 +40,8 @@ export interface Redirect {
   confirmed: boolean;
   /** Only tells a witness that they were right. */
   thanks: boolean;
+  /** How long it waited before it was said. */
+  waitedMs: number;
   /** Waiting to be said, heard to the end, or never heard. */
   state: "waiting" | "heard" | "missed";
 }
@@ -118,7 +122,8 @@ function apply(state: SearchState, event: EventDto): SearchState {
       return withCall(state, event.payload.call_id, (call) => ({ ...call, searching: true, position: event.payload.position }));
     case "sighting.scored": {
       const { id, call_id: callId, place, assessment } = event.payload;
-      const sighting = { id, callId, place, verdict: assessment.verdict };
+      const reasons = assessment.reasons.map(({ code }) => code);
+      const sighting = { id, callId, place, verdict: assessment.verdict, reasons };
       const trusted = sighting.verdict === "check" || sighting.verdict === "confirmed";
       const next = {
         ...state,
@@ -175,6 +180,7 @@ function withRedirect(state: SearchState, payload: RedirectPayload, status: Redi
     place: payload.place,
     confirmed: payload.confirmed,
     thanks: payload.thanks,
+    waitedMs: payload.waited_ms ?? 0,
     state: status,
   };
   return { ...state, redirects: replace(state.redirects, redirect) };
