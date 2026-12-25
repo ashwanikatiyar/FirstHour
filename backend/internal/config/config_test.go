@@ -57,3 +57,13 @@ func TestLoadReportsEveryProblemWithoutValues(t *testing.T) {
 		t.Errorf("error leaks a value: %v", err)
 	}
 }
+
+func TestLoadRefusesThresholdsThatContradict(t *testing.T) {
+	_, err := config.Load(lookupFrom(map[string]string{"SIGHTING_CHECK_SCORE": "90", "SIGHTING_CONFIRM_SCORE": "60"}))
+	if err == nil || !strings.Contains(err.Error(), "SIGHTING_CONFIRM_SCORE") {
+		t.Errorf("Load() error = %v", err)
+	}
+	if _, err := config.Load(lookupFrom(map[string]string{"MAX_WALKING_SPEED": "NaN"})); err == nil {
+		t.Error("a walking speed of NaN was accepted")
+	}
+}

@@ -46,6 +46,15 @@ func (r *reader) integer(name string, fallback, low, high int) int {
 	return value
 }
 
+func (r *reader) number(name string, fallback, low, high float64) float64 {
+	value, err := strconv.ParseFloat(r.text(name, strconv.FormatFloat(fallback, 'f', -1, 64)), 64)
+	if err != nil || !(value >= low && value <= high) { // written this way to refuse NaN too
+		r.fail(name, fmt.Sprintf("must be a number from %g to %g", low, high))
+		return fallback
+	}
+	return value
+}
+
 func (r *reader) duration(name, fallback string) time.Duration {
 	value, err := time.ParseDuration(r.text(name, fallback))
 	if err != nil || value <= 0 {

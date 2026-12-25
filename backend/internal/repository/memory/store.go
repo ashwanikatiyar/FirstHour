@@ -1,0 +1,153 @@
+// Package memory keeps searches in memory, for tests and simulation.
+package memory
+
+import (
+	"context"
+	"slices"
+	"sync"
+
+	"github.com/ashwanikatiyar/FirstHour/backend/internal/domain"
+	"github.com/ashwanikatiyar/FirstHour/backend/internal/service"
+	"github.com/ashwanikatiyar/FirstHour/backend/internal/shared/apperror"
+)
+
+// Store holds everything about every search.
+type Store struct {
+	mu        sync.RWMutex
+	searches  map[domain.SearchID]domain.Search
+	searchers map[domain.SearchID][]domain.Searcher
+	sightings []scored
+	redirects []domain.Redirect
+}
+
+type scored struct {
+	sighting domain.Sighting
+	verdict  domain.Verdict
+}
+
+var (
+	_ service.SightingStore = (*Store)(nil)
+	_ service.RedirectStore = (*Store)(nil)
+	_ service.RosterStore   = (*Store)(nil)
+)
+
+// NewStore returns an empty store.
+func NewStore() *Store {
+	return &Store{
+		searches:  make(map[domain.SearchID]domain.Search),
+		searchers: make(map[domain.SearchID][]domain.Searcher),
+	}
+}
+
+// SaveSearch adds or replaces a search.
+func (s *Store) SaveSearch(_ context.Context, search domain.Search) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.searches[search.ID] = search
+	return nil
+}
+
+// Search returns one search.
+func (s *Store) Search(_ context.Context, id domain.SearchID) (domain.Search, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	search, found := s.searches[id]
+	if !found {
+		return domain.Search{}, apperror.New(apperror.CodeNotFound, "This search does not exist or has ended.")
+	}
+	return search, nil
+}
+
+// SetLastTrusted moves the place the search works from.
+func (s *Store) SetLastTrusted(_ context.Context, id domain.SearchID, observation domain.Observation) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	search, found := s.searches[id]
+	if !found {
+		return apperror.New(apperror.CodeNotFound, "This search does not exist or has ended.")
+	}
+	search.LastTrusted = observation
+	s.searches[id] = search
+	return nil
+}
+
+// AddSearcher records that a neighbor is out looking.
+func (s *Store) AddSearcher(_ context.Context, id domain.SearchID, searcher domain.Searcher) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.searchers[id] = append(s.searchers[id], searcher)
+	return nil
+}
+
+// RemoveSearcher records that a neighbor stopped looking.
+func (s *Store) RemoveSearcher(_ context.Context, id domain.CallID) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for searchID, searchers := range s.searchers {
+		s.searchers[searchID] = slices.DeleteFunc(searchers, func(searcher domain.Searcher) bool {
+			return searcher.CallID == id
+		})
+	}
+	return nil
+}
+
+// ActiveSearchers returns everyone who is out looking.
+func (s *Store) ActiveSearchers(_ context.Context, id domain.SearchID) ([]domain.Searcher, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return slices.Clone(s.searchers[id]), nil
+}
+
+// SaveSighting records a sighting and what was decided about it.
+func (s *Store) SaveSighting(_ context.Context, sighting domain.Sighting, assessment domain.Assessment) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.sightings = append(s.sightings, scored{sighting: sighting, verdict: assessment.Verdict})
+	return nil
+}
+
+// Sighting returns one sighting.
+func (s *Store) Sighting(_ context.Context, id domain.SightingID) (domain.Sighting, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	for _, saved := range s.sightings {
+		if saved.sighting.ID == id {
+			return saved.sighting, nil
+		}
+	}
+	return domain.Sighting{}, apperror.New(apperror.CodeNotFound, "This sighting does not exist.")
+}
+
+// UsableSightings returns every sighting of a search that was not rejected.
+func (s *Store) UsableSightings(_ context.Context, id domain.SearchID) ([]domain.Sighting, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	var usable []domain.Sighting
+	for _, saved := range s.sightings {
+		if saved.sighting.SearchID == id && saved.verdict != domain.VerdictRejected {
+			usable = append(usable, saved.sighting)
+		}
+	}
+	return usable, nil
+}
+
+// SaveRedirect records an order to a searcher.
+func (s *Store) SaveRedirect(_ context.Context, redirect domain.Redirect) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.redirects = append(s.redirects, redirect)
+	return nil
+}
+
+// RedirectsFor returns every order given because of one sighting.
+func (s *Store) RedirectsFor(_ context.Context, id domain.SightingID) ([]domain.Redirect, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	var found []domain.Redirect
+	for _, redirect := range s.redirects {
+		if redirect.SightingID == id {
+			found = append(found, redirect)
+		}
+	}
+	return found, nil
+}
