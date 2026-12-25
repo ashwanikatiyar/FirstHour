@@ -58,7 +58,10 @@ func startWorld(t *testing.T, settings map[string]string) *world {
 	}))
 	t.Cleanup(api.Close)
 
+	model := httptest.NewServer(http.HandlerFunc(answerAsModel))
+	t.Cleanup(model.Close)
 	values := map[string]string{
+		"AI_BASE_URL": model.URL, "AI_API_KEY": "key", "AI_MODEL": "m",
 		"PUBLIC_URL": testPublic, "TWILIO_ACCOUNT_SID": testAccount, "TWILIO_AUTH_TOKEN": testToken,
 		"TWILIO_PHONE_NUMBER": "+18165550100", "SHUTDOWN_TIMEOUT": "2s",
 	}
@@ -90,6 +93,26 @@ func startWorld(t *testing.T, settings map[string]string) *world {
 	}
 	t.Cleanup(w.stop)
 	return w
+}
+
+// answerAsModel understands the two sentences the tests use.
+func answerAsModel(w http.ResponseWriter, r *http.Request) {
+	var question struct {
+		Messages []struct{ Content string }
+	}
+	_ = json.NewDecoder(r.Body).Decode(&question)
+	reading := map[string]any{"reply": "Okay.", "minutes_ago": -1}
+	switch last := question.Messages[len(question.Messages)-1].Content; last {
+	case "I can look near the library.":
+		reading = map[string]any{"reply": "Thank you, please stay on the line.", "offers_to_look": true, "caller_place": "library"}
+	case "I saw him at the park gate.":
+		reading = map[string]any{
+			"reply": "That really helps.", "saw_person": true, "sighting_place": "park_gate",
+			"minutes_ago": 3, "appearance": "matches", "certainty": "sure",
+		}
+	}
+	content, _ := json.Marshal(reading)
+	_ = json.NewEncoder(w).Encode(map[string]any{"choices": []any{map[string]any{"message": map[string]any{"content": string(content)}}}})
 }
 
 func sign(address string, form url.Values) string {
@@ -310,4 +333,41 @@ func TestOffSwitchRefusesCalls(t *testing.T) {
 		t.Error("a neighbor was called while calls are switched off")
 	case <-time.After(100 * time.Millisecond):
 	}
+}
+
+// hears waits for the agent to say something, then reports it as fully played.
+func (p *phone) hears(want string) {
+	p.t.Helper()
+	message := p.receive()
+	text, _ := message["token"].(string)
+	if !strings.Contains(text, want) {
+		p.t.Fatalf("heard %v, want %q", message, want)
+	}
+	p.send(map[string]any{"type": "info", "name": "agentSpeaking", "value": "on"})
+	p.send(map[string]any{"type": "info", "name": "tokensPlayed", "value": text})
+	p.send(map[string]any{"type": "info", "name": "agentSpeaking", "value": "off"})
+}
+
+func (p *phone) says(text string) {
+	p.t.Helper()
+	p.send(map[string]any{"type": "info", "name": "clientSpeaking", "value": "on"})
+	p.send(map[string]any{"type": "info", "name": "clientSpeaking", "value": "off"})
+	p.send(map[string]any{"type": "prompt", "voicePrompt": text, "last": true})
+}
+
+// The promise of the project, through the real server: two phones, real sockets,
+// signed webhooks and an AI model over HTTP. Only Twilio and the model are fake.
+func TestASightingOnOnePhoneRedirectsAnother(t *testing.T) {
+	w := startWorld(t, nil)
+	_, first := w.webhook("/twilio/voice/inbound", url.Values{"CallSid": {"CA-baker"}})
+	_, second := w.webhook("/twilio/voice/inbound", url.Values{"CallSid": {"CA-daniel"}})
+	baker, daniel := w.openRelay("CA-baker", callIDFrom(t, first)), w.openRelay("CA-daniel", callIDFrom(t, second))
+	baker.hears("Walter")
+	daniel.hears("Walter")
+
+	daniel.says("I can look near the library.")
+	daniel.hears("stay on the line")
+	baker.says("I saw him at the park gate.")
+	baker.hears("That really helps")
+	daniel.hears("may have just been seen at the park gate")
 }

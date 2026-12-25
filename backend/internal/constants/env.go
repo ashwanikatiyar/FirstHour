@@ -22,6 +22,11 @@ const (
 	EnvTwilioAuthToken   = "TWILIO_AUTH_TOKEN" //nolint:gosec // the name of a setting, not a secret
 	EnvTwilioPhoneNumber = "TWILIO_PHONE_NUMBER"
 	EnvCallNeighbors     = "CALL_NEIGHBORS"
+
+	EnvAIBaseURL         = "AI_BASE_URL"
+	EnvAIAPIKey          = "AI_API_KEY" //nolint:gosec // the name of a setting, not a secret
+	EnvAIModel           = "AI_MODEL"
+	EnvAIReasoningEffort = "AI_REASONING_EFFORT"
 )
 
 // Names of the environments the service runs in.
@@ -42,6 +47,7 @@ const (
 	DefaultMaxWalkingSpeed      = 1.8 // meters per second, a brisk walk
 	DefaultRedirectLifetime     = "45s"
 	DefaultUnderstandTimeout    = "4s"
+	DefaultAIBaseURL            = "https://api.tokenfactory.nebius.com/v1"
 	DefaultCallMaxLength        = "5m"
 	DefaultCallDailyMinutes     = 15
 	DefaultCallTotalMinutes     = 30 // what Twilio gives a new account for free

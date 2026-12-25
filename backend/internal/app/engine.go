@@ -48,7 +48,7 @@ func (e *Engine) Start(ctx context.Context) {
 	roster := service.NewRosterService(e.store)
 
 	e.consume(ctx, constants.EventConsumerSighting, sightings.Handle, event.TypeSightingReported)
-	e.consume(ctx, constants.EventConsumerRedirect, redirects.Handle, event.TypeSightingScored, event.TypeRedirectUndelivered)
+	e.consume(ctx, constants.EventConsumerRedirect, redirects.Handle, event.TypeSearcherAvailable, event.TypeSightingScored, event.TypeRedirectUndelivered)
 	e.consume(ctx, constants.EventConsumerRoster, roster.Handle, event.TypeCallEnded)
 	e.consume(ctx, constants.EventConsumerCalls, e.registry.Handle, event.TypeRedirectOrdered)
 }

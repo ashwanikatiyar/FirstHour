@@ -1,6 +1,6 @@
 BACKEND := backend
 
-.PHONY: help run simulate build test lint fmt check
+.PHONY: help run simulate aicheck build test lint fmt check
 
 help: ## List the available commands
 	@grep -E '^[a-z]+:.*##' $(MAKEFILE_LIST) | awk -F ':.*## ' '{printf "  %-10s %s\n", $$1, $$2}'
@@ -10,6 +10,9 @@ run: ## Start the API server, using .env if it exists
 
 simulate: ## Play a practice search with simulated calls (about a minute)
 	cd $(BACKEND) && go run ./cmd/simulate
+
+aicheck: ## Measure how well the AI model in .env understands callers
+	@set -a; [ ! -f .env ] || . ./.env; set +a; cd $(BACKEND) && go run ./cmd/aicheck
 
 build: ## Build all binaries into backend/bin
 	cd $(BACKEND) && go build -o bin/ ./cmd/...

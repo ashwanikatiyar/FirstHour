@@ -19,6 +19,7 @@ const (
 	TypeSearchStarted       Type = constants.EventSearchStarted
 	TypeCallStarted         Type = constants.EventCallStarted
 	TypeCallEnded           Type = constants.EventCallEnded
+	TypeSearcherAvailable   Type = constants.EventSearcherAvailable
 	TypeSightingReported    Type = constants.EventSightingReported
 	TypeSightingScored      Type = constants.EventSightingScored
 	TypeRedirectOrdered     Type = constants.EventRedirectOrdered
@@ -83,6 +84,9 @@ type (
 	// CallEnded means a call is over.
 	CallEnded struct{ CallID domain.CallID }
 
+	// SearcherAvailable means a caller will go and look.
+	SearcherAvailable struct{ Searcher domain.Searcher }
+
 	// SightingReported means a caller described seeing the person.
 	SightingReported struct{ Sighting domain.Sighting }
 
@@ -116,6 +120,7 @@ type (
 func (SearchStarted) EventType() Type       { return TypeSearchStarted }
 func (CallStarted) EventType() Type         { return TypeCallStarted }
 func (CallEnded) EventType() Type           { return TypeCallEnded }
+func (SearcherAvailable) EventType() Type   { return TypeSearcherAvailable }
 func (SightingReported) EventType() Type    { return TypeSightingReported }
 func (SightingScored) EventType() Type      { return TypeSightingScored }
 func (RedirectOrdered) EventType() Type     { return TypeRedirectOrdered }

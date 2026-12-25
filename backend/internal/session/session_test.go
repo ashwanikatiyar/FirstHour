@@ -308,16 +308,18 @@ func TestNothingIsLostWhenTheCallEnds(t *testing.T) {
 		c := afterOpening(t)
 		c.redirect("saying", false)
 		c.redirect("waiting", false)
-		// These two arrive together, so the redirect is read after the hang-up.
+		// These two race, as they would on a real call. The last redirect must be
+		// refused or reported, whichever way it goes.
+		lost := []string{"saying", "waiting"}
 		_ = c.session.Notify(session.HungUp{})
-		if err := c.session.Deliver(domain.Redirect{Place: "too late"}); err != nil {
-			t.Fatalf("Deliver() error = %v", err)
+		if c.session.Deliver(domain.Redirect{Place: "too late"}) == nil {
+			lost = append(lost, "too late")
 		}
 		synctest.Wait()
 
 		payloads := c.payloads()
 		got := undelivered(payloads)
-		for _, place := range []string{"saying", "waiting", "too late"} {
+		for _, place := range lost {
 			if got[place] != event.UndeliveredCallEnded {
 				t.Errorf("%q = %q, want call_ended", place, got[place])
 			}

@@ -76,6 +76,9 @@ func TestPhoneSettingsBelongTogether(t *testing.T) {
 			t.Errorf("a missing %s was not reported: %v", name, err)
 		}
 	}
+	if _, err := config.Load(lookupFrom(map[string]string{"AI_BASE_URL": "http://ai.example/v1"})); err == nil {
+		t.Error("an AI key would be sent without encryption")
+	}
 	for _, address := range []string{"http://a.example", "https://a.example/path", "https://user@a.example", "a.example"} {
 		if _, err := config.Load(lookupFrom(map[string]string{"PUBLIC_URL": address})); err == nil {
 			t.Errorf("%q was accepted as a public address", address)
@@ -87,6 +90,7 @@ func TestSecretsAndNumbersAreNeverPrinted(t *testing.T) {
 	cfg, err := config.Load(lookupFrom(map[string]string{
 		"PUBLIC_URL": "https://a.example/", "TWILIO_ACCOUNT_SID": "AC1", "TWILIO_AUTH_TOKEN": "secret-token",
 		"TWILIO_PHONE_NUMBER": "+18165550100", "CALL_NEIGHBORS": "+18165550111, +18165550112",
+		"AI_API_KEY": "secret-key", "AI_MODEL": "m",
 	}))
 	if err != nil {
 		t.Fatal(err)
@@ -95,7 +99,7 @@ func TestSecretsAndNumbersAreNeverPrinted(t *testing.T) {
 		t.Errorf("settings were not read: %+v", cfg)
 	}
 	for _, printed := range []string{fmt.Sprintf("%v", cfg), fmt.Sprintf("%+v", cfg), fmt.Sprintf("%#v", cfg)} {
-		if strings.Contains(printed, "secret-token") || strings.Contains(printed, "816555") {
+		if strings.Contains(printed, "secret-") || strings.Contains(printed, "816555") {
 			t.Errorf("printing the settings leaks a value: %s", printed)
 		}
 	}

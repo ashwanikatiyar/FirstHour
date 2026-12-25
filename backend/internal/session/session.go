@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"slices"
 	"time"
 	"unicode/utf8"
 
@@ -53,6 +54,7 @@ type Session struct {
 	current    *delivery // the redirect being said now
 	pending    *delivery // the redirect waiting for its moment
 	lastHeard  *domain.Redirect
+	history    []Line    // what was said, newest last
 	leaveAt    time.Time // when the agent says goodbye
 	quietSince time.Time // when somebody last spoke
 	asked      bool      // the agent has asked if anyone is there
@@ -219,9 +221,10 @@ func (s *Session) onCallerFinished(ctx context.Context, text string) {
 	s.held = "" // the caller has moved on
 	s.turn++
 	turn := Turn{
-		Search: s.search, CallID: s.callID, Text: text,
+		Search: s.search, CallID: s.callID, Text: text, History: slices.Clone(s.history),
 		Redirect: s.lastHeard, HeardAt: time.Now(),
 	}
+	s.remember(Line{Text: text})
 	number := s.turn
 	go func() { // slow work happens elsewhere, so the mailbox keeps moving
 		ctx, cancel := context.WithTimeout(ctx, s.Timing.UnderstandTimeout)
@@ -236,7 +239,11 @@ func (s *Session) onUnderstood(ctx context.Context, m understood) error {
 	if m.err != nil {
 		s.Log.WarnContext(ctx, "could not understand the caller", slog.Any(constants.LogKeyError, m.err))
 		reply = s.Phrasebook.DidNotCatch()
-	} else if facts := m.result.Sighting; facts != nil {
+	}
+	if offer := m.result.Offer; offer != nil {
+		s.publish(ctx, event.SearcherAvailable{Searcher: domain.Searcher{CallID: s.callID, Position: offer.Point}})
+	}
+	if facts := m.result.Sighting; facts != nil {
 		s.publish(ctx, event.SightingReported{Sighting: s.sighting(*facts)})
 	}
 
@@ -393,10 +400,18 @@ func (s *Session) untilCheck() time.Duration {
 func (s *Session) say(ctx context.Context, text string, replace bool) error {
 	s.agent.start()
 	s.voiceHeard = false
+	s.remember(Line{ByAgent: true, Text: text})
 	if err := s.speaker.Say(ctx, Utterance{Text: text, ReplaceCurrent: replace}); err != nil {
 		return fmt.Errorf("speak on call: %w", err)
 	}
 	return nil
+}
+
+func (s *Session) remember(line Line) {
+	s.history = append(s.history, line)
+	if extra := len(s.history) - constants.SessionHistoryLimit; extra > 0 {
+		s.history = slices.Delete(s.history, 0, extra)
+	}
 }
 
 func (s *Session) sighting(facts Facts) domain.Sighting {

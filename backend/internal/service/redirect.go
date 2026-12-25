@@ -16,6 +16,10 @@ import (
 type RedirectStore interface {
 	Search(ctx context.Context, id domain.SearchID) (domain.Search, error)
 	Sighting(ctx context.Context, id domain.SightingID) (domain.Sighting, error)
+	// AddSearcher records someone who is looking, or moves them if known.
+	AddSearcher(ctx context.Context, id domain.SearchID, searcher domain.Searcher) error
+	// UncheckedSighting returns the newest sighting that nobody was sent to.
+	UncheckedSighting(ctx context.Context, id domain.SearchID) (domain.Sighting, bool, error)
 	ActiveSearchers(ctx context.Context, id domain.SearchID) ([]domain.Searcher, error)
 	SaveRedirect(ctx context.Context, redirect domain.Redirect) error
 	RedirectsFor(ctx context.Context, id domain.SightingID) ([]domain.Redirect, error)
@@ -38,9 +42,11 @@ func NewRedirectService(log *slog.Logger, store RedirectStore, events event.Publ
 	return &RedirectService{log: log, store: store, events: events, lifetime: lifetime}
 }
 
-// Handle reacts to scored sightings and to redirects that were not heard.
+// Handle reacts to new searchers, to scored sightings and to redirects that were not heard.
 func (s *RedirectService) Handle(ctx context.Context, e event.Event) error {
 	switch payload := e.Payload.(type) {
+	case event.SearcherAvailable:
+		return s.welcome(ctx, e.SearchID, payload.Searcher)
 	case event.SightingScored:
 		switch payload.Assessment.Verdict {
 		case domain.VerdictCheck:
@@ -55,6 +61,22 @@ func (s *RedirectService) Handle(ctx context.Context, e event.Event) error {
 		}
 	}
 	return nil
+}
+
+// welcome adds a searcher. If a sighting is waiting because nobody was free,
+// they go to it at once.
+func (s *RedirectService) welcome(ctx context.Context, searchID domain.SearchID, searcher domain.Searcher) error {
+	if err := s.store.AddSearcher(ctx, searchID, searcher); err != nil {
+		return fmt.Errorf("add searcher: %w", err)
+	}
+	sighting, waiting, err := s.store.UncheckedSighting(ctx, searchID)
+	if err != nil {
+		return fmt.Errorf("find waiting sighting: %w", err)
+	}
+	if !waiting {
+		return nil
+	}
+	return s.sendIfStillNews(ctx, sighting)
 }
 
 func (s *RedirectService) sendNearest(ctx context.Context, sighting domain.Sighting) error {
@@ -82,14 +104,17 @@ func (s *RedirectService) sendEveryone(ctx context.Context, sighting domain.Sigh
 	return nil
 }
 
-// sendSomeoneElse replaces a searcher who never heard the request, unless the
-// search has since learned something newer.
+// sendSomeoneElse replaces a searcher who never heard the request.
 func (s *RedirectService) sendSomeoneElse(ctx context.Context, missed domain.Redirect) error {
 	sighting, err := s.store.Sighting(ctx, missed.SightingID)
 	if err != nil {
 		return fmt.Errorf("load sighting: %w", err)
 	}
-	search, err := s.store.Search(ctx, missed.SearchID)
+	return s.sendIfStillNews(ctx, sighting)
+}
+
+func (s *RedirectService) sendIfStillNews(ctx context.Context, sighting domain.Sighting) error {
+	search, err := s.store.Search(ctx, sighting.SearchID)
 	if err != nil {
 		return fmt.Errorf("load search: %w", err)
 	}

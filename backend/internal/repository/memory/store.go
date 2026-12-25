@@ -123,12 +123,31 @@ func (s *Store) SetLastTrusted(_ context.Context, id domain.SearchID, observatio
 	return nil
 }
 
-// AddSearcher records that a neighbor is out looking.
+// AddSearcher records that a neighbor is out looking, or moves them if known.
 func (s *Store) AddSearcher(_ context.Context, id domain.SearchID, searcher domain.Searcher) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	for i, known := range s.searchers[id] {
+		if known.CallID == searcher.CallID {
+			s.searchers[id][i] = searcher
+			return nil
+		}
+	}
 	s.searchers[id] = append(s.searchers[id], searcher)
 	return nil
+}
+
+// UncheckedSighting returns the newest sighting that nobody was sent to.
+func (s *Store) UncheckedSighting(_ context.Context, id domain.SearchID) (domain.Sighting, bool, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	for _, saved := range slices.Backward(s.sightings) {
+		sent := slices.ContainsFunc(s.redirects, func(r domain.Redirect) bool { return r.SightingID == saved.sighting.ID })
+		if saved.sighting.SearchID == id && saved.verdict == domain.VerdictCheck && !sent {
+			return saved.sighting, true, nil
+		}
+	}
+	return domain.Sighting{}, false, nil
 }
 
 // RemoveSearcher records that a neighbor stopped looking.

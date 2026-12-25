@@ -33,16 +33,32 @@ type Turn struct {
 	Search domain.Search
 	CallID domain.CallID
 	Text   string
+	// History is what was said before, oldest first. It lives only as long as
+	// the call and is never stored or logged.
+	History []Line
 	// Redirect is the last instruction the caller heard, if any, so that "yes,
 	// he's here" can be understood.
 	Redirect *domain.Redirect
 	HeardAt  time.Time
 }
 
+// Line is one thing said on a call.
+type Line struct {
+	ByAgent bool
+	Text    string
+}
+
 // Understanding is what a turn meant.
 type Understanding struct {
 	Reply    string
 	Sighting *Facts
+	Offer    *Offer
+}
+
+// Offer means the caller will go and look, and says where they are.
+type Offer struct {
+	Place string
+	Point domain.Point
 }
 
 // Facts are the details of a sighting as the caller gave them.

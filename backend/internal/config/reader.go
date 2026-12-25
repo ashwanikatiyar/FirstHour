@@ -89,6 +89,19 @@ func (r *reader) address(name string) *url.URL {
 	return address
 }
 
+// serviceAddress reads the address of a service this one sends a key to, so it
+// must be encrypted unless it is on this machine.
+func (r *reader) serviceAddress(name, fallback string) string {
+	value := r.text(name, fallback)
+	address, err := url.Parse(value)
+	if err != nil || address.Hostname() == "" || address.User != nil ||
+		(address.Scheme != "https" && !slices.Contains([]string{"localhost", "127.0.0.1"}, address.Hostname())) {
+		r.fail(name, "must be an https address")
+		return fallback
+	}
+	return value
+}
+
 func (r *reader) phoneNumber(name string) domain.PhoneNumber {
 	numbers := r.phoneNumbers(name)
 	if len(numbers) > 1 {

@@ -13,7 +13,7 @@ import (
 	"github.com/ashwanikatiyar/FirstHour/backend/internal/domain"
 	"github.com/ashwanikatiyar/FirstHour/backend/internal/drill"
 	"github.com/ashwanikatiyar/FirstHour/backend/internal/handler"
-	"github.com/ashwanikatiyar/FirstHour/backend/internal/integration/ai/scripted"
+	"github.com/ashwanikatiyar/FirstHour/backend/internal/integration/ai/openai"
 	"github.com/ashwanikatiyar/FirstHour/backend/internal/integration/telephony/twilio"
 	"github.com/ashwanikatiyar/FirstHour/backend/internal/prompt"
 	"github.com/ashwanikatiyar/FirstHour/backend/internal/service"
@@ -49,7 +49,7 @@ type Voice struct {
 func NewVoice(cfg config.Config, log *slog.Logger, engine *Engine, store CallStore, apiURL string) *Voice {
 	phrases := prompt.English{}
 	v := &Voice{
-		log: log, engine: engine, stop: make(chan struct{}), understander: scripted.Understander{},
+		log: log, engine: engine, stop: make(chan struct{}), understander: NewUnderstander(cfg.AI),
 		settings: handler.TwilioSettings{
 			AccountSID: cfg.Twilio.AccountSID,
 			RelayURL:   publicAddress(cfg.HTTP.PublicURL, constants.SchemeSecureSocket, constants.PathRelay),
@@ -72,6 +72,13 @@ func NewVoice(cfg config.Config, log *slog.Logger, engine *Engine, store CallSto
 	budget := service.NewBudgetService(store, cfg.Call.Enabled, limits, cfg.Call.MaxLength)
 	v.calls = service.NewCallService(log, store, drills, client, budget, cfg.Twilio.Neighbors)
 	return v
+}
+
+// NewUnderstander connects the AI model that was chosen in the settings.
+func NewUnderstander(cfg config.AI) session.Understander {
+	return openai.NewUnderstander(openai.Settings{
+		BaseURL: cfg.BaseURL, APIKey: cfg.APIKey.Reveal(), Model: cfg.Model, ReasoningEffort: cfg.ReasoningEffort,
+	})
 }
 
 // Handler answers Twilio's requests.

@@ -30,6 +30,8 @@ const (
 	HeaderContentTypeOptions  = "X-Content-Type-Options"
 	HeaderReferrerPolicy      = "Referrer-Policy"
 	HeaderCacheControl        = "Cache-Control"
+	HeaderAuthorization       = "Authorization"
+	AuthorizationBearer       = "Bearer "
 	HeaderUpgrade             = "Upgrade"
 	HeaderTwilioSignature     = "X-Twilio-Signature"
 	ContentTypeJSON           = "application/json; charset=utf-8"

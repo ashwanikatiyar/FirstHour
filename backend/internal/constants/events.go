@@ -6,6 +6,7 @@ const (
 	EventSearchStarted       = "search.started"
 	EventCallStarted         = "call.started"
 	EventCallEnded           = "call.ended"
+	EventSearcherAvailable   = "searcher.available"
 	EventSightingReported    = "sighting.reported"
 	EventSightingScored      = "sighting.scored"
 	EventRedirectOrdered     = "redirect.ordered"

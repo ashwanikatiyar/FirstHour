@@ -18,6 +18,7 @@ type Config struct {
 	Search Search
 	Call   Call
 	Twilio Twilio
+	AI     AI
 }
 
 // App holds settings for the process as a whole.
@@ -65,6 +66,14 @@ type Twilio struct {
 	Neighbors []domain.PhoneNumber
 }
 
+// AI chooses the model that understands callers.
+type AI struct {
+	BaseURL         string
+	APIKey          Secret
+	Model           string
+	ReasoningEffort string // empty for models that do not reason
+}
+
 // Enabled reports whether real calls are possible.
 func (t Twilio) Enabled() bool { return t.AuthToken.IsSet() }
 
@@ -108,6 +117,16 @@ func Load(lookup Lookup) (Config, error) {
 			From:       r.phoneNumber(constants.EnvTwilioPhoneNumber),
 			Neighbors:  r.phoneNumbers(constants.EnvCallNeighbors),
 		},
+	}
+	cfg.AI = AI{
+		BaseURL:         r.serviceAddress(constants.EnvAIBaseURL, constants.DefaultAIBaseURL),
+		APIKey:          NewSecret(r.text(constants.EnvAIAPIKey, "")),
+		Model:           r.text(constants.EnvAIModel, ""),
+		ReasoningEffort: r.text(constants.EnvAIReasoningEffort, ""),
+	}
+	r.together("the AI model", constants.EnvAIAPIKey, constants.EnvAIModel)
+	if cfg.Twilio.Enabled() && !cfg.AI.APIKey.IsSet() {
+		r.fail(constants.EnvAIAPIKey, "is needed for real calls")
 	}
 	if cfg.Search.ConfirmScore < cfg.Search.CheckScore {
 		r.fail(constants.EnvSightingConfirmScore, "must not be lower than "+constants.EnvSightingCheckScore)

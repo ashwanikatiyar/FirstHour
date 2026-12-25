@@ -144,6 +144,25 @@ func TestOldNewsIsNotPassedOn(t *testing.T) {
 	})
 }
 
+func TestAWaitingSightingGoesToTheNextPersonWhoOffers(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		f := setUp(t)
+		for _, id := range []domain.CallID{"nearest", "second", "third"} {
+			f.must(f.store.RemoveSearcher(t.Context(), id))
+		}
+		if orders := f.ordered(f.scored(domain.VerdictCheck)); len(orders) != 0 {
+			t.Fatalf("somebody was sent although nobody was free: %+v", orders)
+		}
+		offer := event.SearcherAvailable{Searcher: domain.Searcher{CallID: "late", Position: north(100)}}
+		if orders := f.ordered(offer); len(orders) != 1 || orders[0].CallID != "late" {
+			t.Fatalf("orders = %+v", orders)
+		}
+		if orders := f.ordered(offer); len(orders) != 0 {
+			t.Errorf("the same person was sent twice: %+v", orders)
+		}
+	})
+}
+
 func TestSearcherWhoHangsUpIsNotSentAgain(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		f := setUp(t)
