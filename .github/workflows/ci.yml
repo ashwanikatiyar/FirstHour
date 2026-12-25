@@ -48,6 +48,22 @@ jobs:
       - name: Build
         run: go build ./...
 
+  # Its own job, so a newly published problem does not hide whether the code works.
+  vulnerabilities:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: backend/go.mod
+          check-latest: true
+          cache: false
+      - run: go run golang.org/x/vuln/cmd/govulncheck@latest ./...
+
   frontend:
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -67,6 +83,8 @@ jobs:
           cache: false
       - name: Packages
         run: npm ci
+      - name: Known vulnerabilities
+        run: npm audit --omit=dev --audit-level=high
       - name: Types, lint, tests and build
         run: npm run check
       - name: Browser
