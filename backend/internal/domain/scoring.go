@@ -1,0 +1,134 @@
+package domain
+
+import "time"
+
+// Points added or removed by each signal. They are chosen so that one caller,
+// however convincing, can never confirm a sighting alone: see Assess.
+const (
+	pointsReported          = 20
+	pointsAppearanceMatches = 25
+	pointsAppearanceDiffers = -30
+	pointsReachable         = 15
+	pointsRecent            = 15
+	pointsStale             = -10
+	pointsDirectionKnown    = 5
+	pointsCorroborated      = 25
+	pointsCallerSure        = 10
+	pointsCallerUnsure      = -15
+
+	minScore = 0
+	maxScore = 100
+)
+
+// ScoringRules are the thresholds that decide how far a sighting is trusted.
+type ScoringRules struct {
+	CheckAt               int           // lowest score that sends one searcher
+	ConfirmAt             int           // lowest score that can confirm
+	RecentWithin          time.Duration // a sighting this fresh gains trust
+	StaleAfter            time.Duration // a sighting this old loses trust
+	MaxWalkingSpeed       float64       // meters per second
+	PlaceTolerance        float64       // meters of error allowed in a described place
+	CorroborationDistance float64       // meters within which two reports agree
+	CorroborationWindow   time.Duration // time within which two reports agree
+	ClockTolerance        time.Duration // how far in the future a time may seem
+}
+
+// Assess scores a sighting with plain arithmetic, so anyone can see why it was
+// trusted. Earlier holds the other sightings of the same search that were not
+// rejected.
+//
+// Two rules sit above the arithmetic. A sighting that cannot be true is always
+// rejected, and a sighting is confirmed only if a second caller agrees.
+func (r ScoringRules) Assess(s Sighting, last Observation, earlier []Sighting, now time.Time) Assessment {
+	if s.Point.Validate() != nil {
+		return rejected(ReasonInvalidPoint)
+	}
+	if s.SeenAt.After(now.Add(r.ClockTolerance)) {
+		return rejected(ReasonInFuture)
+	}
+	if s.SeenAt.Before(last.At) {
+		return Assessment{Verdict: VerdictStored, Reasons: []Reason{{Code: ReasonOlderThanLastKnown}}}
+	}
+	if !r.reachable(last, s) {
+		return rejected(ReasonUnreachable)
+	}
+
+	tally := &tally{}
+	tally.add(ReasonReported, pointsReported)
+	tally.add(ReasonReachable, pointsReachable)
+	switch s.Appearance {
+	case MatchYes:
+		tally.add(ReasonAppearanceMatches, pointsAppearanceMatches)
+	case MatchNo:
+		tally.add(ReasonAppearanceDiffers, pointsAppearanceDiffers)
+	case MatchUnknown:
+	}
+	switch age := now.Sub(s.SeenAt); {
+	case age <= r.RecentWithin:
+		tally.add(ReasonRecent, pointsRecent)
+	case age >= r.StaleAfter:
+		tally.add(ReasonStale, pointsStale)
+	}
+	if s.Direction != "" {
+		tally.add(ReasonDirectionKnown, pointsDirectionKnown)
+	}
+	switch s.Certainty {
+	case CertaintySure:
+		tally.add(ReasonCallerSure, pointsCallerSure)
+	case CertaintyUnsure:
+		tally.add(ReasonCallerUnsure, pointsCallerUnsure)
+	case CertaintyUnknown:
+	}
+	corroborated := r.corroborated(s, earlier)
+	if corroborated {
+		tally.add(ReasonCorroborated, pointsCorroborated)
+	}
+
+	score := min(max(tally.score, minScore), maxScore)
+	return Assessment{Score: score, Verdict: r.verdict(score, corroborated), Reasons: tally.reasons}
+}
+
+func (r ScoringRules) verdict(score int, corroborated bool) Verdict {
+	switch {
+	case corroborated && score >= r.ConfirmAt:
+		return VerdictConfirmed
+	case score >= r.CheckAt:
+		return VerdictCheck
+	default:
+		return VerdictStored
+	}
+}
+
+// reachable reports whether the person could have walked there in time.
+func (r ScoringRules) reachable(last Observation, s Sighting) bool {
+	walked := s.SeenAt.Sub(last.At).Seconds() * r.MaxWalkingSpeed
+	return last.Point.DistanceTo(s.Point) <= walked+r.PlaceTolerance
+}
+
+// corroborated reports whether a different caller described the same place at
+// about the same time. A caller repeating their own report does not count.
+func (r ScoringRules) corroborated(s Sighting, earlier []Sighting) bool {
+	for _, other := range earlier {
+		independent := other.CallID != s.CallID
+		sameTime := s.SeenAt.Sub(other.SeenAt).Abs() <= r.CorroborationWindow
+		samePlace := s.Point.DistanceTo(other.Point) <= r.CorroborationDistance
+		if independent && sameTime && samePlace && other.Appearance != MatchNo {
+			return true
+		}
+	}
+	return false
+}
+
+func rejected(code ReasonCode) Assessment {
+	return Assessment{Verdict: VerdictRejected, Reasons: []Reason{{Code: code}}}
+}
+
+type tally struct {
+	score   int
+	reasons []Reason
+}
+
+func (t *tally) add(code ReasonCode, points int) {
+	t.score += points
+	t.reasons = append(t.reasons, Reason{Code: code, Points: points})
+}
