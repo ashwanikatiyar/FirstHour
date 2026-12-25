@@ -1,0 +1,367 @@
+package session
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"time"
+	"unicode/utf8"
+
+	"github.com/ashwanikatiyar/FirstHour/backend/internal/constants"
+	"github.com/ashwanikatiyar/FirstHour/backend/internal/domain"
+	"github.com/ashwanikatiyar/FirstHour/backend/internal/event"
+	"github.com/ashwanikatiyar/FirstHour/backend/internal/shared/id"
+	"github.com/ashwanikatiyar/FirstHour/backend/internal/shared/logger"
+	"github.com/ashwanikatiyar/FirstHour/backend/internal/shared/queue"
+)
+
+// activity is something in progress on a call that is expected to end.
+type activity struct {
+	active bool
+	since  time.Time
+}
+
+func (a *activity) start() { a.active, a.since = true, time.Now() }
+func (a *activity) stop()  { a.active = false }
+
+// Dependencies are the parts a session works with.
+type Dependencies struct {
+	Log          *slog.Logger
+	Events       event.Publisher
+	Understander Understander
+	Phrasebook   Phrasebook
+	Timing       Timing
+}
+
+// Session is one live call.
+type Session struct {
+	Dependencies
+	callID  domain.CallID
+	search  domain.Search
+	speaker Speaker
+	mailbox *queue.Queue[message]
+
+	// Everything below belongs to the goroutine in Run.
+	unread     []message // taken from the mailbox but not handled yet
+	caller     activity  // the caller is talking
+	thinking   activity  // the caller finished, and the agent is working out a reply
+	agent      activity  // the agent is talking, or is about to
+	turn       int       // counts what the caller said, to spot a late reply
+	voiceHeard bool      // the agent's latest words have begun to play
+	current    *delivery // the redirect being said now
+	pending    *delivery // the redirect waiting for its moment
+	lastHeard  *domain.Redirect
+}
+
+// delivery is one redirect on its way to being heard.
+type delivery struct {
+	redirect  domain.Redirect
+	text      string
+	attempts  int
+	startedAt time.Time
+}
+
+// New prepares a session. Nothing happens until Run.
+func New(callID domain.CallID, search domain.Search, speaker Speaker, deps Dependencies) *Session {
+	return &Session{
+		Dependencies: deps,
+		callID:       callID,
+		search:       search,
+		speaker:      speaker,
+		mailbox:      queue.New[message](constants.SessionMailboxLimit),
+	}
+}
+
+// CallID identifies the call.
+func (s *Session) CallID() domain.CallID { return s.callID }
+
+// Notify tells the session what happened on the line. It never waits, and it
+// fails once the call is over.
+func (s *Session) Notify(signal Signal) error { return s.mailbox.Put(signal) }
+
+// Deliver asks the session to tell the caller about a redirect at the next
+// moment that will not cut them off.
+func (s *Session) Deliver(redirect domain.Redirect) error {
+	return s.mailbox.Put(deliverRedirect{redirect})
+}
+
+// Run handles the call until the caller hangs up, ctx ends, or the line fails.
+func (s *Session) Run(ctx context.Context) error {
+	ctx = logger.With(ctx,
+		slog.String(constants.LogKeySearchID, string(s.search.ID)),
+		slog.String(constants.LogKeyCallID, string(s.callID)),
+	)
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	defer s.finish(context.WithoutCancel(ctx))
+
+	s.publish(ctx, event.CallStarted{CallID: s.callID})
+	if err := s.say(ctx, s.Phrasebook.Opening(s.search), false); err != nil {
+		return err
+	}
+
+	timer := time.NewTimer(s.untilDeadline())
+	defer timer.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-timer.C:
+			if err := s.onDeadline(ctx); err != nil {
+				return err
+			}
+		case <-s.mailbox.Ready():
+			s.unread = s.mailbox.TakeAll()
+			for len(s.unread) > 0 {
+				received := s.unread[0]
+				s.unread = s.unread[1:]
+				if _, over := received.(HungUp); over {
+					return nil
+				}
+				if err := s.handle(ctx, received); err != nil {
+					return err
+				}
+			}
+		}
+		timer.Reset(s.untilDeadline())
+	}
+}
+
+func (s *Session) handle(ctx context.Context, received message) error {
+	switch m := received.(type) {
+	case CallerStartedSpeaking:
+		s.caller.start()
+		s.thinking.stop() // a reply to the earlier sentence is now too late
+	case CallerInterrupted:
+		s.onInterrupted(ctx, m.Heard)
+	case CallerFinishedTurn:
+		s.onCallerFinished(ctx, m.Text)
+	case AgentStartedSpeaking:
+		s.onAgentStarted()
+	case AgentFinishedSpeaking:
+		return s.onAgentFinished(ctx)
+	case understood:
+		return s.onUnderstood(ctx, m)
+	case deliverRedirect:
+		return s.onRedirect(ctx, m.redirect)
+	}
+	return nil
+}
+
+// onRedirect stores a redirect and says it if this is a good moment.
+func (s *Session) onRedirect(ctx context.Context, redirect domain.Redirect) error {
+	arriving := &delivery{redirect: redirect, text: s.Phrasebook.Redirect(s.search.Subject, redirect)}
+	if s.pending != nil {
+		if s.pending.redirect.Confirmed && !redirect.Confirmed {
+			s.undelivered(ctx, arriving, event.UndeliveredReplaced) // certain news outranks a maybe
+			return nil
+		}
+		s.undelivered(ctx, s.pending, event.UndeliveredReplaced)
+	}
+	s.pending = arriving
+	return s.speakPending(ctx)
+}
+
+// speakPending says the waiting redirect if nobody would be cut off.
+//
+// The caller is never interrupted. The agent interrupts itself only with
+// confirmed news. Anything else waits for the current words to end.
+func (s *Session) speakPending(ctx context.Context) error {
+	if s.pending == nil {
+		return nil
+	}
+	if !time.Now().Before(s.pending.redirect.ExpiresAt) {
+		s.undelivered(ctx, s.pending, event.UndeliveredExpired)
+		s.pending = nil
+		return nil
+	}
+
+	alreadySayingConfirmed := s.current != nil && s.current.redirect.Confirmed
+	replace := s.agent.active && s.pending.redirect.Confirmed && !alreadySayingConfirmed
+	if s.caller.active || s.thinking.active || (s.agent.active && !replace) {
+		return nil
+	}
+
+	if s.current != nil {
+		s.undelivered(ctx, s.current, event.UndeliveredReplaced)
+	}
+	s.current, s.pending = s.pending, nil
+	s.current.attempts++
+	s.current.startedAt = time.Now()
+	return s.say(ctx, s.current.text, replace)
+}
+
+func (s *Session) onCallerFinished(ctx context.Context, text string) {
+	s.caller.stop()
+	s.thinking.start()
+	s.turn++
+	turn := Turn{
+		Search: s.search, CallID: s.callID, Text: text,
+		Redirect: s.lastHeard, HeardAt: time.Now(),
+	}
+	number := s.turn
+	go func() { // slow work happens elsewhere, so the mailbox keeps moving
+		ctx, cancel := context.WithTimeout(ctx, s.Timing.UnderstandTimeout)
+		defer cancel()
+		result, err := s.Understander.Understand(ctx, turn)
+		_ = s.mailbox.Put(understood{turn: number, result: result, err: err}) // fails only if the call is over
+	}()
+}
+
+func (s *Session) onUnderstood(ctx context.Context, m understood) error {
+	reply := m.result.Reply
+	if m.err != nil {
+		s.Log.WarnContext(ctx, "could not understand the caller", slog.Any(constants.LogKeyError, m.err))
+		reply = s.Phrasebook.DidNotCatch()
+	} else if facts := m.result.Sighting; facts != nil {
+		s.publish(ctx, event.SightingReported{Sighting: s.sighting(*facts)})
+	}
+
+	// If the caller has already started a new sentence, this reply is too late
+	// to say. What they reported still counts.
+	if m.turn != s.turn || !s.thinking.active {
+		return nil
+	}
+	s.thinking.stop()
+	if reply != "" {
+		return s.say(ctx, reply, false)
+	}
+	return s.speakPending(ctx)
+}
+
+func (s *Session) onInterrupted(ctx context.Context, heard string) {
+	s.agent.stop()
+	s.caller.start()
+	if s.current == nil {
+		return
+	}
+	interrupted := s.current
+	s.current = nil
+
+	switch {
+	case heardEnough(heard, interrupted.text, s.Timing.HeardRatio):
+		s.delivered(ctx, interrupted)
+	case s.pending != nil:
+		s.undelivered(ctx, interrupted, event.UndeliveredReplaced)
+	case interrupted.attempts < s.Timing.RedirectAttempts:
+		s.pending = interrupted // try again when the caller has finished
+	default:
+		s.undelivered(ctx, interrupted, event.UndeliveredInterrupted)
+	}
+}
+
+func (s *Session) onAgentStarted() {
+	if !s.agent.active || s.voiceHeard {
+		return
+	}
+	s.voiceHeard = true
+	if s.current != nil {
+		s.current.startedAt = time.Now()
+	}
+}
+
+func (s *Session) onAgentFinished(ctx context.Context) error {
+	if !s.agent.active || !s.voiceHeard {
+		return nil // the end of earlier words that were replaced
+	}
+	if s.current != nil {
+		s.delivered(ctx, s.current)
+		s.current = nil
+	}
+	s.agent.stop()
+	return s.speakPending(ctx)
+}
+
+// onDeadline runs when a redirect may have expired or a signal never came.
+func (s *Session) onDeadline(ctx context.Context) error {
+	for _, waiting := range s.activities() {
+		if !waiting.active || time.Since(waiting.since) < s.Timing.StuckAfter {
+			continue
+		}
+		s.Log.WarnContext(ctx, "the line went quiet without a signal; continuing")
+		waiting.stop()
+		if waiting == &s.agent && s.current != nil { // nobody knows whether it was heard
+			s.undelivered(ctx, s.current, event.UndeliveredFailed)
+			s.current = nil
+		}
+	}
+	return s.speakPending(ctx)
+}
+
+func (s *Session) activities() []*activity {
+	return []*activity{&s.caller, &s.thinking, &s.agent}
+}
+
+func (s *Session) untilDeadline() time.Duration {
+	wait := s.Timing.StuckAfter
+	for _, waiting := range s.activities() {
+		if waiting.active {
+			wait = min(wait, s.Timing.StuckAfter-time.Since(waiting.since))
+		}
+	}
+	if s.pending != nil {
+		wait = min(wait, time.Until(s.pending.redirect.ExpiresAt))
+	}
+	return max(wait, 0)
+}
+
+func (s *Session) say(ctx context.Context, text string, replace bool) error {
+	s.agent.start()
+	s.voiceHeard = false
+	if err := s.speaker.Say(ctx, Utterance{Text: text, ReplaceCurrent: replace}); err != nil {
+		return fmt.Errorf("speak on call: %w", err)
+	}
+	return nil
+}
+
+func (s *Session) sighting(facts Facts) domain.Sighting {
+	return domain.Sighting{
+		ID:         domain.SightingID(id.New(constants.IDPrefixSighting)),
+		SearchID:   s.search.ID,
+		CallID:     s.callID,
+		Place:      facts.Place,
+		Point:      facts.Point,
+		SeenAt:     facts.SeenAt,
+		Direction:  facts.Direction,
+		Appearance: facts.Appearance,
+		Certainty:  facts.Certainty,
+		ReportedAt: time.Now(),
+	}
+}
+
+func (s *Session) delivered(ctx context.Context, d *delivery) {
+	s.lastHeard = &d.redirect
+	s.publish(ctx, event.RedirectSpoken{Redirect: d.redirect, StartedAt: d.startedAt, FinishedAt: time.Now()})
+}
+
+func (s *Session) undelivered(ctx context.Context, d *delivery, reason event.UndeliveredReason) {
+	s.publish(ctx, event.RedirectUndelivered{Redirect: d.redirect, Reason: reason})
+}
+
+func (s *Session) publish(ctx context.Context, payload event.Payload) {
+	if err := s.Events.Publish(ctx, s.search.ID, payload); err != nil && !errors.Is(err, event.ErrBusClosed) {
+		s.Log.ErrorContext(ctx, "could not publish event",
+			slog.String(constants.LogKeyEvent, string(payload.EventType())), slog.Any(constants.LogKeyError, err))
+	}
+}
+
+// finish reports everything the caller did not hear, so someone else can go.
+func (s *Session) finish(ctx context.Context) {
+	for _, d := range []*delivery{s.current, s.pending} {
+		if d != nil {
+			s.undelivered(ctx, d, event.UndeliveredCallEnded)
+		}
+	}
+	for _, late := range append(s.unread, s.mailbox.Close()...) {
+		if m, ok := late.(deliverRedirect); ok {
+			s.undelivered(ctx, &delivery{redirect: m.redirect}, event.UndeliveredCallEnded)
+		}
+	}
+	s.publish(ctx, event.CallEnded{CallID: s.callID})
+}
+
+func heardEnough(heard, text string, ratio float64) bool {
+	total := utf8.RuneCountInString(text)
+	return total > 0 && float64(utf8.RuneCountInString(heard)) >= ratio*float64(total)
+}

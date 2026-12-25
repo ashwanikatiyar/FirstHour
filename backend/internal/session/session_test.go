@@ -1,0 +1,404 @@
+package session_test
+
+import (
+	"context"
+	"errors"
+	"io"
+	"log/slog"
+	"strings"
+	"sync"
+	"testing"
+	"testing/synctest"
+	"time"
+
+	"github.com/ashwanikatiyar/FirstHour/backend/internal/domain"
+	"github.com/ashwanikatiyar/FirstHour/backend/internal/event"
+	"github.com/ashwanikatiyar/FirstHour/backend/internal/session"
+)
+
+const thinkTime = 500 * time.Millisecond
+
+type phrases struct{}
+
+func (phrases) Opening(domain.Search) string { return "opening" }
+func (phrases) DidNotCatch() string          { return "did not catch" }
+func (phrases) Redirect(_ domain.Subject, r domain.Redirect) string {
+	return "go to " + r.Place
+}
+
+// understander replies after thinkTime. It reports a sighting for "saw him".
+type understander struct{}
+
+func (understander) Understand(ctx context.Context, turn session.Turn) (session.Understanding, error) {
+	delay := thinkTime
+	if turn.Text == "slow" {
+		delay = time.Hour
+	}
+	select {
+	case <-time.After(delay):
+	case <-ctx.Done():
+		return session.Understanding{}, ctx.Err()
+	}
+	if strings.HasPrefix(turn.Text, "saw him") {
+		return session.Understanding{Reply: "thanks", Sighting: &session.Facts{Place: "bench"}}, nil
+	}
+	if turn.Text == "silent" {
+		return session.Understanding{}, nil
+	}
+	return session.Understanding{Reply: "okay"}, nil
+}
+
+// call drives one session the way a phone line would.
+type call struct {
+	t       *testing.T
+	session *session.Session
+	events  <-chan event.Event
+	done    chan error
+
+	mu     sync.Mutex
+	said   []session.Utterance
+	sayErr error
+}
+
+func (c *call) Say(_ context.Context, u session.Utterance) error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.said = append(c.said, u)
+	return c.sayErr
+}
+
+func startCall(t *testing.T) *call {
+	t.Helper()
+	log := slog.New(slog.NewTextHandler(io.Discard, nil))
+	bus := event.NewMemoryBus(log, 100)
+	t.Cleanup(bus.Close)
+	c := &call{t: t, done: make(chan error, 1), events: bus.Subscribe("test").Events()}
+	c.session = session.New("call_1", domain.Search{ID: "srch_1"}, c, session.Dependencies{
+		Log: log, Events: bus, Understander: understander{}, Phrasebook: phrases{},
+		Timing: session.Timing{UnderstandTimeout: 3 * time.Second, StuckAfter: 20 * time.Second, RedirectAttempts: 2, HeardRatio: 0.8},
+	})
+	go func() { c.done <- c.session.Run(t.Context()) }()
+	synctest.Wait()
+	return c
+}
+
+// afterOpening starts a call and lets the opening line finish.
+func afterOpening(t *testing.T) *call {
+	c := startCall(t)
+	c.notify(session.AgentStartedSpeaking{}, session.AgentFinishedSpeaking{})
+	c.expectSaid("opening")
+	c.mu.Lock()
+	c.said = nil
+	c.mu.Unlock()
+	c.payloads()
+	return c
+}
+
+func (c *call) notify(signals ...session.Signal) {
+	c.t.Helper()
+	for _, signal := range signals {
+		if err := c.session.Notify(signal); err != nil {
+			c.t.Fatalf("Notify(%T) error = %v", signal, err)
+		}
+	}
+	synctest.Wait()
+}
+
+func (c *call) redirect(place string, confirmed bool) {
+	c.t.Helper()
+	err := c.session.Deliver(domain.Redirect{Place: place, Confirmed: confirmed, ExpiresAt: time.Now().Add(10 * time.Second)})
+	if err != nil {
+		c.t.Fatalf("Deliver() error = %v", err)
+	}
+	synctest.Wait()
+}
+
+func (c *call) hangUp() {
+	c.t.Helper()
+	c.notify(session.HungUp{})
+	if err := <-c.done; err != nil {
+		c.t.Errorf("Run() error = %v", err)
+	}
+}
+
+func (c *call) expectSaid(want ...string) {
+	c.t.Helper()
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	got := make([]string, 0, len(c.said))
+	for _, s := range c.said {
+		got = append(got, s.Text)
+	}
+	if strings.Join(got, "|") != strings.Join(want, "|") {
+		c.t.Fatalf("agent said %q, want %q", got, want)
+	}
+}
+
+func (c *call) payloads() []event.Payload {
+	synctest.Wait()
+	var payloads []event.Payload
+	for {
+		select {
+		case e := <-c.events:
+			payloads = append(payloads, e.Payload)
+			synctest.Wait()
+		default:
+			return payloads
+		}
+	}
+}
+
+func undelivered(payloads []event.Payload) map[string]event.UndeliveredReason {
+	found := make(map[string]event.UndeliveredReason)
+	for _, p := range payloads {
+		if u, ok := p.(event.RedirectUndelivered); ok {
+			found[u.Redirect.Place] = u.Reason
+		}
+	}
+	return found
+}
+
+func heard(payloads []event.Payload) []string {
+	var places []string
+	for _, p := range payloads {
+		if s, ok := p.(event.RedirectSpoken); ok {
+			places = append(places, s.Redirect.Place)
+		}
+	}
+	return places
+}
+
+func TestRedirectIsSaidAtOnceWhenNobodyIsTalking(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		c := afterOpening(t)
+		c.redirect("park", false)
+		c.expectSaid("go to park")
+		if got := heard(c.payloads()); got != nil {
+			t.Error("a redirect was reported as heard before it was said to the end")
+		}
+		c.notify(session.AgentStartedSpeaking{}, session.AgentFinishedSpeaking{})
+		if got := heard(c.payloads()); len(got) != 1 {
+			t.Errorf("heard = %v, want the park", got)
+		}
+		c.hangUp()
+	})
+}
+
+func TestCallerIsNeverCutOff(t *testing.T) {
+	for _, confirmed := range []bool{false, true} {
+		synctest.Test(t, func(t *testing.T) {
+			c := afterOpening(t)
+			c.notify(session.CallerStartedSpeaking{})
+			c.redirect("park", confirmed)
+			time.Sleep(4 * time.Second)
+			c.expectSaid() // still talking, so not a word
+
+			c.notify(session.CallerFinishedTurn{Text: "I'm by the library"})
+			c.expectSaid() // working out the reply
+			time.Sleep(thinkTime)
+			synctest.Wait()
+			c.expectSaid("okay") // the answer comes first
+			c.notify(session.AgentStartedSpeaking{}, session.AgentFinishedSpeaking{})
+			c.expectSaid("okay", "go to park")
+			c.hangUp()
+		})
+	}
+}
+
+func TestOnlyConfirmedNewsInterruptsTheAgent(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		c := startCall(t)
+		c.notify(session.AgentStartedSpeaking{})
+		c.redirect("maybe", false)
+		c.expectSaid("opening")
+
+		c.redirect("certain", true)
+		c.expectSaid("opening", "go to certain")
+		if !c.said[1].ReplaceCurrent {
+			t.Error("confirmed news should replace the current words")
+		}
+		if got := undelivered(c.payloads()); got["maybe"] != event.UndeliveredReplaced {
+			t.Errorf("undelivered = %v", got)
+		}
+		c.hangUp()
+	})
+}
+
+func TestUncertainNewsNeverReplacesConfirmedNews(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		c := afterOpening(t)
+		c.notify(session.CallerStartedSpeaking{})
+		c.redirect("certain", true)
+		c.redirect("maybe", false)
+		c.notify(session.CallerFinishedTurn{Text: "silent"})
+		time.Sleep(thinkTime)
+		synctest.Wait()
+		c.expectSaid("go to certain")
+		c.hangUp()
+	})
+}
+
+func TestEndOfReplacedWordsIsNotMistakenForTheRedirect(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		c := startCall(t)
+		c.notify(session.AgentStartedSpeaking{})
+		c.redirect("park", true)
+		c.notify(session.AgentFinishedSpeaking{}) // the opening, cut short
+		if got := heard(c.payloads()); got != nil {
+			t.Fatalf("heard = %v before the redirect played", got)
+		}
+		c.notify(session.AgentStartedSpeaking{}, session.AgentFinishedSpeaking{})
+		if got := heard(c.payloads()); len(got) != 1 {
+			t.Errorf("heard = %v, want the park", got)
+		}
+		c.hangUp()
+	})
+}
+
+func TestInterruptedRedirectIsRepeatedThenGivenUp(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		c := afterOpening(t)
+		c.redirect("park", false)
+		for range 2 {
+			c.notify(session.AgentStartedSpeaking{}, session.CallerInterrupted{Heard: "go"}, session.CallerFinishedTurn{Text: "silent"})
+			time.Sleep(thinkTime)
+			synctest.Wait()
+		}
+		c.expectSaid("go to park", "go to park")
+		if got := undelivered(c.payloads()); got["park"] != event.UndeliveredInterrupted {
+			t.Errorf("undelivered = %v", got)
+		}
+		c.hangUp()
+	})
+}
+
+func TestAnsweringNearTheEndCountsAsHeard(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		c := afterOpening(t)
+		c.redirect("park", false)
+		c.notify(session.AgentStartedSpeaking{}, session.CallerInterrupted{Heard: "go to par"})
+		if got := heard(c.payloads()); len(got) != 1 {
+			t.Errorf("heard = %v, want the park", got)
+		}
+		c.hangUp()
+	})
+}
+
+func TestWaitingRedirectExpires(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		c := afterOpening(t)
+		c.notify(session.CallerStartedSpeaking{})
+		c.redirect("park", false)
+		time.Sleep(10*time.Second + time.Millisecond)
+		if got := undelivered(c.payloads()); got["park"] != event.UndeliveredExpired {
+			t.Errorf("undelivered = %v", got)
+		}
+		c.expectSaid()
+		c.hangUp()
+	})
+}
+
+func TestNothingIsLostWhenTheCallEnds(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		c := afterOpening(t)
+		c.redirect("saying", false)
+		c.redirect("waiting", false)
+		// These two arrive together, so the redirect is read after the hang-up.
+		_ = c.session.Notify(session.HungUp{})
+		if err := c.session.Deliver(domain.Redirect{Place: "too late"}); err != nil {
+			t.Fatalf("Deliver() error = %v", err)
+		}
+		synctest.Wait()
+
+		payloads := c.payloads()
+		got := undelivered(payloads)
+		for _, place := range []string{"saying", "waiting", "too late"} {
+			if got[place] != event.UndeliveredCallEnded {
+				t.Errorf("%q = %q, want call_ended", place, got[place])
+			}
+		}
+		if _, ended := payloads[len(payloads)-1].(event.CallEnded); !ended {
+			t.Error("the last event should be the end of the call")
+		}
+		if err := c.session.Deliver(domain.Redirect{}); err == nil {
+			t.Error("a finished call accepted a redirect")
+		}
+	})
+}
+
+func TestSightingCountsEvenIfTheCallerTalksOn(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		c := afterOpening(t)
+		c.notify(session.CallerFinishedTurn{Text: "saw him"}, session.CallerStartedSpeaking{})
+		time.Sleep(thinkTime)
+		reported := false
+		for _, p := range c.payloads() {
+			if sighting, ok := p.(event.SightingReported); ok {
+				reported = sighting.Sighting.CallID == "call_1" && sighting.Sighting.ID != ""
+			}
+		}
+		if !reported {
+			t.Error("the sighting was lost")
+		}
+		c.expectSaid() // the reply came too late to say
+		c.hangUp()
+	})
+}
+
+func TestSlowUnderstandingGetsAFixedReply(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		c := afterOpening(t)
+		c.notify(session.CallerFinishedTurn{Text: "slow"})
+		time.Sleep(3 * time.Second)
+		synctest.Wait()
+		c.expectSaid("did not catch")
+		c.hangUp()
+	})
+}
+
+func TestMissingSignalDoesNotFreezeTheCall(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		c := afterOpening(t)
+		c.redirect("park", false) // and the line never reports that it was said
+		time.Sleep(20 * time.Second)
+		if got := undelivered(c.payloads()); got["park"] != event.UndeliveredFailed {
+			t.Errorf("undelivered = %v", got)
+		}
+		c.redirect("gate", false)
+		c.expectSaid("go to park", "go to gate")
+		c.hangUp()
+	})
+}
+
+func TestBrokenLineEndsTheCall(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		c := afterOpening(t)
+		broken := errors.New("socket closed")
+		c.mu.Lock()
+		c.sayErr = broken
+		c.mu.Unlock()
+		c.redirect("park", false)
+		if err := <-c.done; !errors.Is(err, broken) {
+			t.Errorf("Run() error = %v", err)
+		}
+		if got := undelivered(c.payloads()); got["park"] != event.UndeliveredCallEnded {
+			t.Errorf("undelivered = %v", got)
+		}
+	})
+}
+
+func TestRegistryReportsCallsThatAreOver(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		bus := event.NewMemoryBus(slog.New(slog.NewTextHandler(io.Discard, nil)), 10)
+		defer bus.Close()
+		events := bus.Subscribe("test").Events()
+		order := event.Event{SearchID: "srch_1", Payload: event.RedirectOrdered{Redirect: domain.Redirect{CallID: "gone"}}}
+		if err := session.NewRegistry(bus).Handle(t.Context(), order); err != nil {
+			t.Fatal(err)
+		}
+		got, ok := (<-events).Payload.(event.RedirectUndelivered)
+		if !ok || got.Reason != event.UndeliveredCallEnded {
+			t.Errorf("got %+v", got)
+		}
+	})
+}

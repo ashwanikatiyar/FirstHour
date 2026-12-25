@@ -8,5 +8,5 @@ Newest first. Dates are in 2026 unless shown.
 - [x] Config, constants, logger and errors
 - [x] Domain and sighting scoring
 - [x] Event bus
-- [ ] Call sessions
+- [x] Call sessions
 - [ ] Simulator with a cross-call redirect

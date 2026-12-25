@@ -1,0 +1,76 @@
+// Package session runs live phone calls. Each call is owned by one goroutine
+// that receives messages in a mailbox and is the only one to change its state.
+package session
+
+import (
+	"context"
+	"time"
+
+	"github.com/ashwanikatiyar/FirstHour/backend/internal/domain"
+)
+
+// Speaker says words on one call. It returns once the words are handed over,
+// not once they have been heard; the call reports that separately.
+type Speaker interface {
+	Say(ctx context.Context, utterance Utterance) error
+}
+
+// Utterance is something for the agent to say.
+type Utterance struct {
+	Text string
+	// ReplaceCurrent stops whatever the agent is saying now.
+	ReplaceCurrent bool
+}
+
+// Understander turns what a caller said into structured facts and a reply. It
+// never decides what happens next: that is left to tested code.
+type Understander interface {
+	Understand(ctx context.Context, turn Turn) (Understanding, error)
+}
+
+// Turn is one thing a caller said.
+type Turn struct {
+	Search domain.Search
+	CallID domain.CallID
+	Text   string
+	// Redirect is the last instruction the caller heard, if any, so that "yes,
+	// he's here" can be understood.
+	Redirect *domain.Redirect
+	HeardAt  time.Time
+}
+
+// Understanding is what a turn meant.
+type Understanding struct {
+	Reply    string
+	Sighting *Facts
+}
+
+// Facts are the details of a sighting as the caller gave them.
+type Facts struct {
+	Place      string
+	Point      domain.Point
+	SeenAt     time.Time
+	Direction  string
+	Appearance domain.Match
+	Certainty  domain.Certainty
+}
+
+// Phrasebook holds the agent's fixed wording.
+type Phrasebook interface {
+	Opening(search domain.Search) string
+	Redirect(subject domain.Subject, redirect domain.Redirect) string
+	DidNotCatch() string
+}
+
+// Timing holds the limits of a call.
+type Timing struct {
+	// UnderstandTimeout is how long the agent waits to understand a turn.
+	UnderstandTimeout time.Duration
+	// StuckAfter ends a wait for a signal that never came.
+	StuckAfter time.Duration
+	// RedirectAttempts is how often a redirect is said if the caller talks over it.
+	RedirectAttempts int
+	// HeardRatio is how much of a redirect must be said to count as heard when
+	// the caller answers before it ends.
+	HeardRatio float64
+}
