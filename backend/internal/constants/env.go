@@ -23,6 +23,7 @@ const (
 
 	EnvWebsiteURL        = "WEBSITE_URL"
 	EnvProxies           = "PROXIES"
+	EnvClientIPHeader    = "CLIENT_IP_HEADER"
 	EnvPublicURL         = "PUBLIC_URL"
 	EnvTwilioAccountSID  = "TWILIO_ACCOUNT_SID"
 	EnvTwilioAuthToken   = "TWILIO_AUTH_TOKEN" //nolint:gosec // the name of a setting, not a secret

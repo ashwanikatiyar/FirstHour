@@ -83,6 +83,7 @@ func New(cfg config.Config, log *slog.Logger, changes ...Option) (*App, error) {
 		return nil, err
 	}
 	tokens := signer.New() // drills live in memory, so their tokens may end with the process too
+	visitors := middleware.Visitors{Header: cfg.HTTP.ClientIPHeader, Proxies: cfg.HTTP.Proxies}
 	handlers := route.Handlers{
 		Health:        handler.NewHealth(log, checkers...),
 		Drill:         handler.NewDrill(log, app.drills, tokens, nil, ""),
@@ -90,9 +91,9 @@ func New(cfg config.Config, log *slog.Logger, changes ...Option) (*App, error) {
 		Search:        handler.NewSearch(log, nil, tokens),
 		Watch:         handler.NewWatch(log, timeline, tokens, []string{cfg.HTTP.WebsiteURL}),
 		AllowWebsite:  middleware.AllowOrigin(cfg.HTTP.WebsiteURL),
-		LimitDrills:   middleware.Limit(ratelimit.New(constants.DrillsPerVisitor, constants.VisitorPeriod), cfg.HTTP.Proxies),
-		LimitSearches: middleware.Limit(ratelimit.New(constants.SearchesPerVisitor, constants.VisitorPeriod), cfg.HTTP.Proxies),
-		LimitReads:    middleware.Limit(ratelimit.New(constants.ReadsPerVisitor, constants.VisitorPeriod), cfg.HTTP.Proxies),
+		LimitDrills:   middleware.Limit(ratelimit.New(constants.DrillsPerVisitor, constants.VisitorPeriod), visitors),
+		LimitSearches: middleware.Limit(ratelimit.New(constants.SearchesPerVisitor, constants.VisitorPeriod), visitors),
+		LimitReads:    middleware.Limit(ratelimit.New(constants.ReadsPerVisitor, constants.VisitorPeriod), visitors),
 	}
 	if cfg.Twilio.Enabled() {
 		app.voice = NewVoice(cfg, log, app.engine, store, usage, app.drills, tokens, community, chosen.twilioAPI)

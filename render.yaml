@@ -1,0 +1,49 @@
+# Puts FirstHour online with Render's free plan. See docs/deploy.md for the steps.
+services:
+  - type: web
+    name: firsthour-api
+    runtime: go
+    plan: free
+    region: virginia # close to Twilio's own servers
+    rootDir: backend
+    buildCommand: go build -trimpath -ldflags="-s -w" -o bin/server ./cmd/server
+    startCommand: ./bin/server
+    healthCheckPath: /healthz
+    autoDeployTrigger: checksPass
+    envVars:
+      - key: APP_ENV
+        value: production
+      # Render's own proxy sets this header, so visitors cannot fake it.
+      - key: CLIENT_IP_HEADER
+        value: CF-Connecting-IP
+      - key: WEBSITE_URL
+        sync: false
+      - key: DATABASE_URL
+        sync: false
+
+  - type: web
+    name: firsthour
+    runtime: static
+    rootDir: frontend
+    buildCommand: npm ci && npm run build
+    staticPublishPath: ./out
+    autoDeployTrigger: checksPass
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: NEXT_PUBLIC_API_URL
+        sync: false
+    # The browser tests serve the site with the same headers.
+    headers:
+      - path: /*
+        name: Content-Security-Policy
+        value: "default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: blob: https://tiles.openfreemap.org; connect-src 'self' https://tiles.openfreemap.org https://*.onrender.com wss://*.onrender.com; worker-src 'self' blob:; manifest-src 'self'; form-action 'none'; base-uri 'none'; frame-ancestors 'none'"
+      - path: /*
+        name: Referrer-Policy
+        value: "no-referrer"
+      - path: /*
+        name: X-Content-Type-Options
+        value: "nosniff"
+      - path: /*
+        name: Permissions-Policy
+        value: "camera=(), microphone=(), geolocation=()"

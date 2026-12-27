@@ -43,6 +43,8 @@ type HTTP struct {
 	WebsiteURL string
 	// Proxies is how many servers of the hosting company stand in front.
 	Proxies int
+	// ClientIPHeader holds the visitor's address, if the hosting company sets it.
+	ClientIPHeader string
 }
 
 // Search holds the thresholds that decide what happens to a sighting.
@@ -122,10 +124,11 @@ func Load(lookup Lookup) (Config, error) {
 			ShutdownTimeout: r.duration(constants.EnvShutdownTimeout, constants.DefaultShutdownTimeout),
 		},
 		HTTP: HTTP{
-			Port:       r.integer(constants.EnvPort, constants.DefaultPort, 1, 65535),
-			PublicURL:  r.address(constants.EnvPublicURL),
-			WebsiteURL: strings.TrimSuffix(r.serviceAddress(constants.EnvWebsiteURL, constants.DefaultWebsiteURL), "/"),
-			Proxies:    r.integer(constants.EnvProxies, 0, 0, 10),
+			Port:           r.integer(constants.EnvPort, constants.DefaultPort, 1, 65535),
+			PublicURL:      r.address(constants.EnvPublicURL),
+			WebsiteURL:     strings.TrimSuffix(r.serviceAddress(constants.EnvWebsiteURL, constants.DefaultWebsiteURL), "/"),
+			Proxies:        r.integer(constants.EnvProxies, 0, 0, 10),
+			ClientIPHeader: r.text(constants.EnvClientIPHeader, ""),
 		},
 		Search: Search{
 			CheckScore:       r.integer(constants.EnvSightingCheckScore, constants.DefaultSightingCheckScore, 1, 100),
