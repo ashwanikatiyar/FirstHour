@@ -12,7 +12,7 @@ import (
 	"github.com/ashwanikatiyar/FirstHour/backend/internal/event"
 	"github.com/ashwanikatiyar/FirstHour/backend/internal/integration/ai/scripted"
 	"github.com/ashwanikatiyar/FirstHour/backend/internal/integration/telephony/simulator"
-	"github.com/ashwanikatiyar/FirstHour/backend/internal/prompt"
+	"github.com/ashwanikatiyar/FirstHour/backend/internal/session"
 	"github.com/ashwanikatiyar/FirstHour/backend/internal/shared/id"
 )
 
@@ -40,6 +40,10 @@ type player struct {
 	callID domain.CallID
 	// sent receives each redirect the person has heard.
 	sent chan domain.Redirect
+}
+
+func (p *player) words(text, translation string) session.CallerFinishedTurn {
+	return session.CallerFinishedTurn{Text: text, Language: string(p.Language), Translation: translation}
 }
 
 func newPerformance(log *slog.Logger, engine *engine.Engine, search domain.Search, script Script) *performance {
@@ -91,8 +95,8 @@ func (p *performance) passOn(news event.Subscription) {
 func (p *performance) call(ctx context.Context, person *player) {
 	ears := &scripted.Understander{ThinkTime: thinkTime}
 	line := simulator.NewLine(simulator.Pace{Word: wordTime, VoiceDelay: voiceDelay})
-	caller := domain.Caller{Name: person.Name, Simulated: true, Position: person.At, Searching: person.Searches}
-	live := p.engine.NewSession(person.callID, caller, p.search, line, ears, prompt.English{})
+	caller := domain.Caller{Name: person.Name, Simulated: true, Position: person.At, Searching: person.Searches, Language: person.Language}
+	live := p.engine.NewSession(person.callID, caller, p.search, line, ears)
 	line.Connect(live)
 
 	// The line outlives ctx, so that the hang-up below can still be heard.
@@ -152,7 +156,7 @@ func (p *performance) speakOne(ctx context.Context, person *player, line *simula
 	}
 	ears.Expect(next.Text, answer)
 	line.WaitForQuiet(ctx)
-	line.CallerSays(ctx, next.Text)
+	line.CallerSays(ctx, person.words(next.Text, next.Translation))
 	return ctx.Err() == nil
 }
 
@@ -177,7 +181,7 @@ func (p *performance) waitToBeSent(ctx context.Context, person *player, line *si
 			if person.Idle != "" {
 				ears.Expect(person.Idle, scripted.Answer{Reply: person.IdleReply})
 				line.WaitForQuiet(ctx)
-				line.CallerSays(ctx, person.Idle)
+				line.CallerSays(ctx, person.words(person.Idle, ""))
 			}
 		}
 	}

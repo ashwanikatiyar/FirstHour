@@ -18,14 +18,21 @@ import (
 
 const thinkTime = 500 * time.Millisecond
 
-type phrases struct{}
+type phrases struct{ language domain.Language }
 
-func (phrases) Opening(domain.Search) string { return "opening" }
-func (phrases) DidNotCatch() string          { return "did not catch" }
-func (phrases) StillThere() string           { return "still there?" }
-func (phrases) Goodbye() string              { return "goodbye" }
-func (phrases) Redirect(_ domain.Subject, r domain.Redirect) string {
-	return "go to " + r.Place
+func (p phrases) in(text string) string {
+	if p.language == domain.English {
+		return text
+	}
+	return string(p.language) + ": " + text
+}
+
+func (p phrases) Opening(domain.Subject, bool) string { return p.in("opening") }
+func (p phrases) DidNotCatch() string                 { return p.in("did not catch") }
+func (p phrases) StillThere() string                  { return p.in("still there?") }
+func (p phrases) Goodbye() string                     { return p.in("goodbye") }
+func (p phrases) Redirect(_ domain.Subject, _ domain.News, place string) string {
+	return p.in("go to " + place)
 }
 
 // understander replies after thinkTime. It reports a sighting for "saw him".
@@ -79,7 +86,7 @@ func startCall(t *testing.T) *call {
 	t.Cleanup(bus.Close)
 	c := &call{t: t, done: make(chan error, 1), events: bus.Subscribe("test").Events()}
 	c.session = session.New("call_1", domain.Caller{}, domain.Search{ID: "srch_1"}, c, session.Dependencies{
-		Log: log, Events: bus, Understander: understander{}, Phrasebook: phrases{},
+		Log: log, Events: bus, Understander: understander{}, Phrasebooks: func(language domain.Language) session.Phrasebook { return phrases{language} },
 		Timing: session.Timing{
 			UnderstandTimeout: 3 * time.Second, StuckAfter: 20 * time.Second, RedirectAttempts: 2, HeardRatio: 0.8,
 			MaxLength: 5 * time.Minute, GoodbyeTime: 15 * time.Second, AskAfter: time.Minute, LeaveAfter: 20 * time.Second,
@@ -531,6 +538,39 @@ func TestOnlySomebodyWhoWasSentCanFindAPlaceEmpty(t *testing.T) {
 		if first, second := tell("nobody here"), tell("nobody here"); first != 1 || second != 0 {
 			t.Errorf("reported %d and then %d times, want once", first, second)
 		}
+		c.hangUp()
+	})
+}
+
+// The agent answers in the language it hears, but one or two words are not enough
+// to tell which one that is.
+func TestTheAgentFollowsTheCallersLanguage(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		c := afterOpening(t)
+		speak := func(text, language string) {
+			c.notify(session.CallerStartedSpeaking{}, session.CallerFinishedTurn{Text: text, Language: language})
+			time.Sleep(thinkTime)
+			synctest.Wait()
+			c.notify(session.AgentStartedSpeaking{}, session.AgentFinishedSpeaking{})
+		}
+		redirect := func(want string) {
+			t.Helper()
+			c.said = nil
+			c.redirect("park", false)
+			c.expectSaid(want)
+			c.notify(session.AgentStartedSpeaking{}, session.AgentFinishedSpeaking{})
+		}
+		speak("no", "es")
+		redirect("go to park")
+		speak("no lo he visto", "es-MX")
+		redirect("es: go to park")
+		if got := c.said[0].Language; got != domain.Spanish {
+			t.Errorf("the words were sent in %q, want Spanish", got)
+		}
+		speak("ich habe ihn nicht gesehen", "de") // not a language it speaks
+		redirect("es: go to park")
+		speak("sorry I meant English", "en")
+		redirect("go to park")
 		c.hangUp()
 	})
 }

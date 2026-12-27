@@ -24,6 +24,7 @@ type Participant struct {
 	Name     string
 	At       *domain.Point // where they are when the call starts, if known
 	Searches bool          // they are out looking from the start
+	Language domain.Language
 	Lines    []Line
 	// Idle is what they say now and then while they wait to be sent somewhere.
 	Idle      string
@@ -38,12 +39,14 @@ type Line struct {
 	// and moves any sighting to the place they were sent to.
 	AfterRedirect bool
 	Text          string
-	Answer        scripted.Answer
+	// Translation is the same in English, if Text is in another language.
+	Translation string
+	Answer      scripted.Answer
 }
 
 // Everyone is the full practice search. Every person and place is fictional.
 //
-// A baker reports a sighting while a searcher on another call is in the middle
+// A baker reports a sighting in Spanish while a searcher on another call is in the middle
 // of a sentence. A prank report arrives as well, and must move nobody.
 func Everyone() Script {
 	daniel, mei := helpers()
@@ -61,12 +64,14 @@ func Everyone() Script {
 		Length: 75 * time.Second,
 		Participants: []Participant{
 			{
-				Name: "Rosa", At: &drill.BakeryAt,
+				Name: "Rosa", At: &drill.BakeryAt, Language: domain.Spanish,
 				Lines: []Line{{
-					At:   14 * time.Second,
-					Text: "Yes, a man in a blue cardigan walked past my window about five minutes ago, toward the park gate.",
+					At:          14 * time.Second,
+					Text:        "Sí, un señor con un suéter azul pasó por mi ventana hace unos cinco minutos, hacia la puerta del parque.",
+					Translation: "Yes, a man in a blue cardigan walked past my window about five minutes ago, toward the park gate.",
 					Answer: scripted.Answer{
-						Reply: "Thank you, that really helps.",
+						Reply:       "Gracias, eso ayuda mucho.",
+						Translation: "Thank you, that really helps.",
 						Sighting: &scripted.Report{
 							Place: "the park gate", Point: drill.ParkAt, Ago: 5 * time.Minute, Direction: "north",
 							Appearance: domain.MatchYes, Certainty: domain.CertaintySure,

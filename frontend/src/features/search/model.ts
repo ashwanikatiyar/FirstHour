@@ -16,6 +16,10 @@ export interface Line {
   sequence: number;
   byAgent: boolean;
   text: string;
+  /** What it was said in, if not English. */
+  language?: string;
+  /** The same in English, if a translation exists. */
+  translation?: string;
 }
 
 export interface Call {
@@ -119,7 +123,8 @@ function apply(state: SearchState, event: EventDto): SearchState {
     case "voice.changed":
       return withCall(state, event.payload.call_id, (call) => ({ ...call, speaker: event.payload.speaker }));
     case "line.spoken": {
-      const line = { sequence: event.sequence, byAgent: event.payload.by_agent, text: event.payload.text };
+      const { by_agent: byAgent, text, language, translation } = event.payload;
+      const line = { sequence: event.sequence, byAgent, text, language, translation };
       return withCall(state, event.payload.call_id, (call) => ({ ...call, lines: [...call.lines, line].slice(-LINES_PER_CALL) }));
     }
     case "searcher.available":
@@ -221,10 +226,13 @@ export function waitingFor(state: SearchState, callId: string): Redirect | undef
   return state.redirects.findLast((redirect) => redirect.callId === callId && redirect.state === "waiting" && isFromAnotherCall(redirect));
 }
 
+/** What was said, in English if possible. */
+export const inEnglish = ({ text, translation }: Pick<Line, "text" | "translation">) => translation ?? text;
+
 /** Whether the agent is passing on this news right now. */
 export function isHearing(call: Call, news: Redirect): boolean {
   const last = call.lines.at(-1);
-  return call.speaker === "agent" && last?.byAgent === true && last.text.includes(news.place.name);
+  return call.speaker === "agent" && last?.byAgent === true && inEnglish(last).includes(news.place.name);
 }
 
 export function nameOf(state: SearchState, callId: string): string {

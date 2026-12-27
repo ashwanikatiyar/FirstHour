@@ -37,6 +37,9 @@ type (
 	// Relay describes how the agent listens and speaks.
 	Relay struct {
 		URL                  string      `xml:"url,attr"`
+		SpeakLanguage        string      `xml:"ttsLanguage,attr"`
+		ListenLanguage       string      `xml:"transcriptionLanguage,attr"`
+		ListenProvider       string      `xml:"transcriptionProvider,attr"`
 		Interruptible        string      `xml:"interruptible,attr"`
 		InterruptSensitivity string      `xml:"interruptSensitivity,attr"`
 		IgnoreBackchannel    bool        `xml:"ignoreBackchannel,attr"`
@@ -58,12 +61,23 @@ type (
 	Hangup struct{}
 )
 
-// ConnectAgent connects a call to the agent. CallID comes back on the socket.
-func ConnectAgent(relayURL, endedURL, callID string) Response {
+// Agent is what stays the same whenever a call is connected to the agent.
+type Agent struct {
+	RelayURL string
+	EndedURL string
+	// Listen is the language to expect, or "multi" to detect it.
+	Listen string
+}
+
+// Connect connects a call to the agent. CallID comes back on the socket.
+func (a Agent) Connect(callID string) Response {
 	return Response{Connect: &Connect{
-		Action: endedURL,
+		Action: a.EndedURL,
 		Relay: Relay{
-			URL: relayURL,
+			URL:            a.RelayURL,
+			SpeakLanguage:  constants.RelayEnglish,
+			ListenLanguage: a.Listen,
+			ListenProvider: constants.RelayListener,
 			// Callers may interrupt, but "uh-huh" or a cough should not.
 			Interruptible:        constants.RelayInputAny,
 			InterruptSensitivity: constants.RelaySensitivityMedium,

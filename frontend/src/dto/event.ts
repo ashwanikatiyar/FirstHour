@@ -40,7 +40,7 @@ const payloads = {
   "call.started": call.extend({ name: z.string().optional(), simulated: z.boolean(), position: point.optional() }),
   "call.ended": call,
   "voice.changed": call.extend({ speaker: z.enum(["nobody", "caller", "agent"]) }),
-  "line.spoken": call.extend({ by_agent: z.boolean(), text: z.string() }),
+  "line.spoken": call.extend({ by_agent: z.boolean(), text: z.string(), language: z.string().optional(), translation: z.string().optional() }),
   "searcher.available": call.extend({ position: point }),
   "sighting.reported": sighting,
   "sighting.scored": sighting.required({ assessment: true }),

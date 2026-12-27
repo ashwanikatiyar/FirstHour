@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"slices"
 	"sync"
 	"testing"
 	"testing/synctest"
@@ -26,19 +27,20 @@ const (
 
 type phrases struct{}
 
-func (phrases) Opening(domain.Search) string                    { return openingText }
-func (phrases) Redirect(domain.Subject, domain.Redirect) string { return redirectText }
-func (phrases) StillThere() string                              { return "still there?" }
-func (phrases) Goodbye() string                                 { return "goodbye" }
-func (phrases) DidNotCatch() string                             { return "Sorry?" }
+func (phrases) Opening(domain.Subject, bool) string                 { return openingText }
+func (phrases) Redirect(domain.Subject, domain.News, string) string { return redirectText }
+func (phrases) StillThere() string                                  { return "still there?" }
+func (phrases) Goodbye() string                                     { return "goodbye" }
+func (phrases) DidNotCatch() string                                 { return "Sorry?" }
 
 // fakeSocket plays the part of Twilio.
 type fakeSocket struct {
 	toServer chan []byte
 	once     sync.Once
 
-	mu   sync.Mutex
-	said []string
+	mu     sync.Mutex
+	said   []string
+	voices []string
 }
 
 func (f *fakeSocket) Read(ctx context.Context) ([]byte, error) {
@@ -60,7 +62,7 @@ func (f *fakeSocket) Write(_ context.Context, data []byte) error {
 	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	f.said = append(f.said, text.Token)
+	f.said, f.voices = append(f.said, text.Token), append(f.voices, text.Lang)
 	return nil
 }
 
@@ -88,7 +90,7 @@ func startCall(t *testing.T) *call {
 	understander := &scripted.Understander{}
 	understander.Expect("I'm by the library.", scripted.Answer{Reply: "Thank you."})
 	c.session = session.New("call_1", domain.Caller{}, domain.Search{ID: "srch_1"}, line, session.Dependencies{
-		Log: log, Events: bus, Phrasebook: phrases{},
+		Log: log, Events: bus, Phrasebooks: func(domain.Language) session.Phrasebook { return phrases{} },
 		Understander: understander,
 		Timing:       session.Timing{UnderstandTimeout: time.Second, StuckAfter: 30 * time.Second, RedirectAttempts: 2, HeardRatio: 0.8, MaxLength: time.Hour, AskAfter: time.Hour},
 	})
@@ -273,5 +275,23 @@ func TestBadMessagesDoNotEndTheCall(t *testing.T) {
 		settle()
 		c.deliver()
 		c.expectSaid(openingText, redirectText)
+	})
+}
+
+// Twilio reports the language of each sentence, and must be told which voice to
+// answer with.
+func TestTheVoiceFollowsTheCallersLanguage(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		c := startCall(t)
+		c.twilio(agentOn, info("tokensPlayed", openingText), agentOff)
+		c.twilio(`{"type":"prompt","voicePrompt":"no lo he visto","lang":"es","last":true}`)
+		c.deliver()
+		c.socket.mu.Lock()
+		voices := c.socket.voices
+		c.socket.mu.Unlock()
+		if want := []string{"", "es-US"}; !slices.Equal(voices, want) {
+			t.Errorf("voices = %q, want %q", voices, want)
+		}
+		c.end()
 	})
 }

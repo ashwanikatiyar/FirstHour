@@ -15,6 +15,7 @@ const (
 	CallLeaveAfter        = 20 * time.Second // of silence after asking
 	CallStuckAfter        = 30 * time.Second
 	RedirectAttempts      = 2
+	LanguageSwitchWords   = 3 // needed before the agent changes its language
 	RedirectHeardRatio    = 0.8
 	EventConsumerRedirect = "redirect service"
 	EventConsumerSighting = "sighting service"

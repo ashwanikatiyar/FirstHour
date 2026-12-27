@@ -9,13 +9,15 @@ type Text struct {
 	Last          bool   `json:"last"`
 	Interruptible bool   `json:"interruptible"`
 	Preemptible   bool   `json:"preemptible"`
+	// Lang is left out if the text is in the language the call began in.
+	Lang string `json:"lang,omitempty"`
 }
 
 // NewText returns a complete utterance. Every utterance can be replaced by a
 // later one, because Twilio decides that from the earlier message; the service
 // itself decides when replacing is right.
-func NewText(text string) Text {
-	return Text{Type: constants.RelayTypeText, Token: text, Last: true, Interruptible: true, Preemptible: true}
+func NewText(text, lang string) Text {
+	return Text{Type: constants.RelayTypeText, Token: text, Last: true, Interruptible: true, Preemptible: true, Lang: lang}
 }
 
 // End asks Twilio to end the agent's part of the call.

@@ -14,6 +14,7 @@ import (
 	"strings"
 	"time"
 	"unicode"
+	"unicode/utf8"
 
 	"github.com/ashwanikatiyar/FirstHour/backend/internal/constants"
 	"github.com/ashwanikatiyar/FirstHour/backend/internal/domain"
@@ -64,7 +65,7 @@ func (u *Understander) Understand(ctx context.Context, turn session.Turn) (sessi
 }
 
 func (u *Understander) request(turn session.Turn) ai.ChatRequest {
-	messages := []ai.Message{{Role: constants.AIRoleSystem, Content: prompt.Listener(turn.Search, turn.Redirect, turn.HeardAt)}}
+	messages := []ai.Message{{Role: constants.AIRoleSystem, Content: prompt.Listener(turn.Search, turn.Redirect, turn.Language, turn.HeardAt)}}
 	for _, line := range turn.History {
 		role := constants.AIRoleUser
 		if line.ByAgent {
@@ -189,8 +190,9 @@ func clean(text string, limit int) string {
 		return text
 	}
 	text = string(runes[:limit])
-	if end := strings.LastIndexAny(text, ".?!"); end > 0 {
-		return text[:end+1]
+	if end := strings.LastIndexAny(text, ".?!।"); end > 0 {
+		_, size := utf8.DecodeRuneInString(text[end:])
+		return text[:end+size]
 	}
 	return text[:max(strings.LastIndex(text, " "), 0)]
 }

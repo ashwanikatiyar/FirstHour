@@ -24,8 +24,7 @@ type Settings struct {
 	AccountSID string
 	AuthToken  string
 	From       domain.PhoneNumber
-	RelayURL   string
-	EndedURL   string
+	Agent      twiml.Agent
 	StatusURL  string
 	MaxLength  time.Duration // Twilio itself ends a call after this
 }
@@ -46,7 +45,7 @@ func NewClient(settings Settings) *Client {
 // Dial places one call. It never retries, because a request that seems to fail
 // may still have rung somebody's phone.
 func (c *Client) Dial(ctx context.Context, callID domain.CallID, to domain.PhoneNumber) (string, error) {
-	instructions, err := twiml.ConnectAgent(c.settings.RelayURL, c.settings.EndedURL, string(callID)).Encode()
+	instructions, err := c.settings.Agent.Connect(string(callID)).Encode()
 	if err != nil {
 		return "", err
 	}

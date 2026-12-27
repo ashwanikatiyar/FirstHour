@@ -57,6 +57,8 @@ type Call struct {
 	UnderstandTimeout time.Duration
 	// MaxLength is the longest one call may last.
 	MaxLength time.Duration
+	// Language is what callers are expected to speak, or "multi" to detect it.
+	Language string
 	// Enabled is the off switch for every real call.
 	Enabled bool
 	// DailyMinutes and TotalMinutes cap all calls together.
@@ -121,9 +123,11 @@ func Load(lookup Lookup) (Config, error) {
 		Call: Call{
 			UnderstandTimeout: r.duration(constants.EnvUnderstandTimeout, constants.DefaultUnderstandTimeout),
 			MaxLength:         r.duration(constants.EnvCallMaxLength, constants.DefaultCallMaxLength),
-			Enabled:           r.boolean(constants.EnvCallsEnabled, true),
-			DailyMinutes:      r.integer(constants.EnvCallDailyMinutes, constants.DefaultCallDailyMinutes, 0, constants.MostCallMinutes),
-			TotalMinutes:      r.integer(constants.EnvCallTotalMinutes, constants.DefaultCallTotalMinutes, 0, constants.MostCallMinutes),
+			Language: r.oneOf(constants.EnvCallLanguage, constants.RelayAnyLanguage,
+				constants.RelayAnyLanguage, constants.RelayEnglish, constants.RelaySpanish, constants.RelayHindi),
+			Enabled:      r.boolean(constants.EnvCallsEnabled, true),
+			DailyMinutes: r.integer(constants.EnvCallDailyMinutes, constants.DefaultCallDailyMinutes, 0, constants.MostCallMinutes),
+			TotalMinutes: r.integer(constants.EnvCallTotalMinutes, constants.DefaultCallTotalMinutes, 0, constants.MostCallMinutes),
 		},
 		Twilio: Twilio{
 			AccountSID: r.text(constants.EnvTwilioAccountSID, ""),

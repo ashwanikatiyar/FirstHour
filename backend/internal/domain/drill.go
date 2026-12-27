@@ -35,6 +35,8 @@ type Caller struct {
 	Simulated bool
 	Position  *Point // where they are, if known when the call starts
 	Searching bool   // they are out looking from the start
+	// Language is what they speak, if known when the call starts.
+	Language Language
 	// Witness is never shown. It is empty if nothing is known about the phone.
 	Witness WitnessID
 }

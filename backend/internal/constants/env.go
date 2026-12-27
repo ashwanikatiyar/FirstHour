@@ -13,6 +13,7 @@ const (
 	EnvRedirectLifetime     = "REDIRECT_LIFETIME"
 	EnvUnderstandTimeout    = "UNDERSTAND_TIMEOUT"
 	EnvCallMaxLength        = "CALL_MAX_LENGTH"
+	EnvCallLanguage         = "CALL_LANGUAGE"
 	EnvCallsEnabled         = "CALLS_ENABLED"
 	EnvCallDailyMinutes     = "CALL_DAILY_MINUTES"
 	EnvCallTotalMinutes     = "CALL_TOTAL_MINUTES"

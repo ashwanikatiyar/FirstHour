@@ -24,7 +24,8 @@ export function CallCard({ call, waiting, newsFrom }: Props) {
         {call.lines.slice(-LINES_SHOWN).map((line) => (
           <li key={line.sequence} data-agent={line.byAgent} data-greeting={line === greeting}>
             <span className={styles.who}>{line.byAgent ? "Agent" : call.name}</span>
-            {line.text}
+            <span lang={line.language}>{line.text}</span>
+            {line.translation && <span className={styles.translation}>In English: {line.translation}</span>}
           </li>
         ))}
       </ol>

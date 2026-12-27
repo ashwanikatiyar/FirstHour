@@ -1,5 +1,5 @@
 import type { EventDto } from "@/dto/event";
-import { type SearchState, nameOf, waitingFor } from "./model";
+import { type SearchState, inEnglish, nameOf, waitingFor } from "./model";
 
 interface Told {
   text: string;
@@ -54,7 +54,7 @@ export function describe(state: SearchState, event: EventDto): Told | undefined 
       );
     }
     case "line.spoken":
-      return event.payload.by_agent ? describeTelling(state, event.payload.call_id, event.payload.text) : undefined;
+      return event.payload.by_agent ? describeTelling(state, event.payload.call_id, inEnglish(event.payload)) : undefined;
     case "call.ended":
       return describeEnd(state, subject);
     case "redirect.undelivered":

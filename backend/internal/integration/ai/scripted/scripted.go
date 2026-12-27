@@ -13,8 +13,9 @@ import (
 
 // Answer is what the model would make of one sentence.
 type Answer struct {
-	Reply    string
-	Sighting *Report
+	Reply       string
+	Translation string // of the reply, if it is not in English
+	Sighting    *Report
 	// NobodyThere means they found nobody where they were sent.
 	NobodyThere bool
 }
@@ -60,7 +61,7 @@ func (u *Understander) Understand(ctx context.Context, turn session.Turn) (sessi
 	u.mu.Lock()
 	answer := u.answers[turn.Text]
 	u.mu.Unlock()
-	understanding := session.Understanding{Reply: answer.Reply, NobodyThere: answer.NobodyThere}
+	understanding := session.Understanding{Reply: answer.Reply, Translation: answer.Translation, NobodyThere: answer.NobodyThere}
 	if report := answer.Sighting; report != nil {
 		understanding.Sighting = &session.Facts{
 			Place: report.Place, Point: report.Point, SeenAt: turn.HeardAt.Add(-report.Ago),

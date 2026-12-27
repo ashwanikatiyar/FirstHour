@@ -52,8 +52,7 @@ type Announcements struct {
 // TwilioSettings are the fixed facts the handler needs.
 type TwilioSettings struct {
 	AccountSID string
-	RelayURL   string
-	EndedURL   string
+	Agent      twiml.Agent
 	CodeURL    string
 	Words      Announcements
 }
@@ -108,7 +107,7 @@ func (h *Twilio) Code(w http.ResponseWriter, r *http.Request) {
 		h.turnAway(w, r, err)
 		return
 	}
-	h.instruct(w, r, twiml.ConnectAgent(h.settings.RelayURL, h.settings.EndedURL, string(call.ID)))
+	h.instruct(w, r, h.settings.Agent.Connect(string(call.ID)))
 }
 
 func (h *Twilio) codeURL(attempt int) string {

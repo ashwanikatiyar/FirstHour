@@ -69,7 +69,7 @@ func TestOneCallChangesAnother(t *testing.T) {
 		}
 		said(t, moments, "agent to Mei", "Thank you for helping. Walter often goes to the train station.")
 		said(t, moments, "agent to Daniel", "If you can see Walter now, walk up slowly from the front")
-		said(t, moments, "agent to Rosa", "One moment, I have good news. A searcher has just found Walter")
+		said(t, moments, "agent to Rosa", "Un momento, tengo buenas noticias. Acaban de encontrar a Walter")
 
 		daniel := said(t, moments, "Daniel", "I haven't seen him yet")
 		redirect := said(t, moments, "agent to Daniel", "One moment, I have news")

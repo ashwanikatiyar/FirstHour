@@ -17,7 +17,8 @@ type Speaker interface {
 
 // Utterance is something for the agent to say.
 type Utterance struct {
-	Text string
+	Text     string
+	Language domain.Language
 	// ReplaceCurrent stops whatever the agent is saying now.
 	ReplaceCurrent bool
 }
@@ -33,6 +34,8 @@ type Turn struct {
 	Search domain.Search
 	CallID domain.CallID
 	Text   string
+	// Language is what to answer in.
+	Language domain.Language
 	// History is what was said before, oldest first. It lives only as long as
 	// the call and is never stored or logged.
 	History []Line
@@ -50,9 +53,12 @@ type Line struct {
 
 // Understanding is what a turn meant.
 type Understanding struct {
-	Reply    string
-	Sighting *Facts
-	Offer    *Offer
+	Reply string
+	// Translation is the reply in English, if it is in another language and a
+	// translation exists. It is only shown, never said.
+	Translation string
+	Sighting    *Facts
+	Offer       *Offer
 	// NobodyThere is true if a searcher says the person is not where they were
 	// sent.
 	NobodyThere bool
@@ -74,16 +80,19 @@ type Facts struct {
 	Certainty  domain.Certainty
 }
 
-// Phrasebook holds the agent's fixed wording.
+// Phrasebook holds the agent's fixed wording in one language.
 type Phrasebook interface {
-	Opening(search domain.Search) string
+	Opening(subject domain.Subject, drill bool) string
 	// StillThere asks a silent caller if they are on the line.
 	StillThere() string
 	// Goodbye is said before the agent ends a call.
 	Goodbye() string
-	Redirect(subject domain.Subject, redirect domain.Redirect) string
+	Redirect(subject domain.Subject, news domain.News, place string) string
 	DidNotCatch() string
 }
+
+// Phrasebooks finds the phrasebook of a language.
+type Phrasebooks func(domain.Language) Phrasebook
 
 // Timing holds the limits of a call.
 type Timing struct {

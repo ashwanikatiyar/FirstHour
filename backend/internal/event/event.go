@@ -111,6 +111,10 @@ type (
 		CallID  domain.CallID
 		ByAgent bool
 		Text    string
+		// Language is what it was said in, and Translation is the same in English
+		// if there is one.
+		Language    domain.Language
+		Translation string
 	}
 
 	// CallStarted means a call was answered.

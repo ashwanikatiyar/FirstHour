@@ -29,6 +29,17 @@ const (
 	RelaySessionFailed     = "failed"
 )
 
+// Languages of a call, as Twilio names them.
+const (
+	RelayEnglish = "en-US"
+	RelaySpanish = "es-US"
+	RelayHindi   = "hi-IN"
+	// RelayAnyLanguage makes Twilio detect the language of every sentence. Only
+	// RelayListener can do that.
+	RelayAnyLanguage = "multi"
+	RelayListener    = "Deepgram"
+)
+
 // Twilio's REST API.
 const (
 	TwilioAPIURL           = "https://api.twilio.com"

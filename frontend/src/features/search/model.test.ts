@@ -43,6 +43,13 @@ describe("a recorded drill", () => {
     expect(toScene(state).routes).toEqual([]);
   });
 
+  it("shows what was said in another language in English too", () => {
+    const rosa = whole.calls.find((call) => call.name === "Rosa")!;
+    expect(rosa.lines.every(({ language, translation }) => language === "es" && translation)).toBe(true);
+    const daniel = whole.calls.find((call) => call.name === "Daniel")!;
+    expect(daniel.lines.every(({ language, translation }) => !language && !translation)).toBe(true);
+  });
+
   it("explains why a prank moves nobody", () => {
     expect(whole.story.map(({ text }) => text)).toContain(
       "Leo reports Walter at the airport. No one is sent, because nobody could have walked that far.",

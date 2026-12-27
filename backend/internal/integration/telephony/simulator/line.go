@@ -110,10 +110,10 @@ func (l *Line) play(ctx context.Context, text string) {
 }
 
 // CallerSays plays one sentence from the caller and returns when it ends.
-func (l *Line) CallerSays(ctx context.Context, text string) {
+func (l *Line) CallerSays(ctx context.Context, said session.CallerFinishedTurn) {
 	l.signal(session.CallerStartedSpeaking{})
-	if sleep(ctx, l.pace.duration(text)) {
-		l.signal(session.CallerFinishedTurn{Text: text})
+	if sleep(ctx, l.pace.duration(said.Text)) {
+		l.signal(said)
 	}
 }
 

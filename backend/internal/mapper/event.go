@@ -32,7 +32,11 @@ func payloadToDTO(payload event.Payload) (any, error) {
 	case event.VoiceChanged:
 		return dto.Voice{CallID: string(p.CallID), Speaker: string(p.Speaker)}, nil
 	case event.LineSpoken:
-		return dto.Line{CallID: string(p.CallID), ByAgent: p.ByAgent, Text: p.Text}, nil
+		line := dto.Line{CallID: string(p.CallID), ByAgent: p.ByAgent, Text: p.Text, Translation: p.Translation}
+		if p.Language != domain.English {
+			line.Language = string(p.Language)
+		}
+		return line, nil
 	case event.CallStarted:
 		call := dto.CallStarted{CallID: string(p.CallID), Name: p.Caller.Name, Simulated: p.Caller.Simulated}
 		if p.Caller.Position != nil {

@@ -13,6 +13,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/ashwanikatiyar/FirstHour/backend/internal/constants"
+	"github.com/ashwanikatiyar/FirstHour/backend/internal/domain"
 	"github.com/ashwanikatiyar/FirstHour/backend/internal/dto/relay"
 	"github.com/ashwanikatiyar/FirstHour/backend/internal/session"
 	"github.com/ashwanikatiyar/FirstHour/backend/internal/shared/queue"
@@ -164,7 +165,7 @@ func (l *Line) onPrompt(m relay.Prompt) {
 		l.signal(session.CallerWentQuiet{})
 		return
 	}
-	l.signal(session.CallerFinishedTurn{Text: text})
+	l.signal(session.CallerFinishedTurn{Text: text, Language: m.Lang})
 }
 
 func (l *Line) onInterrupt(m relay.Interrupt) {
@@ -230,10 +231,23 @@ func (l *Line) speak(ctx context.Context, words session.Utterance) error {
 	l.current = &utterance{letters: lettersOf(words.Text)}
 	ctx, cancel := context.WithTimeout(ctx, constants.RelayWriteTimeout)
 	defer cancel()
-	if err := socket.WriteJSON(ctx, l.socket, relay.NewText(words.Text)); err != nil {
+	if err := socket.WriteJSON(ctx, l.socket, relay.NewText(words.Text, voiceOf(words.Language))); err != nil {
 		return fmt.Errorf("write to call: %w", err)
 	}
 	return nil
+}
+
+// voiceOf names the voice for a language. English needs none, because every call
+// begins with it.
+func voiceOf(language domain.Language) string {
+	switch language {
+	case domain.Spanish:
+		return constants.RelaySpanish
+	case domain.Hindi:
+		return constants.RelayHindi
+	case domain.English:
+	}
+	return ""
 }
 
 func (l *Line) start() {

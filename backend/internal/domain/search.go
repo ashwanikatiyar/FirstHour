@@ -21,6 +21,8 @@ type Subject struct {
 	// Calming tells a stranger, in a sentence or two, what puts the person at
 	// ease. The family writes it, and only someone who has found them hears it.
 	Calming string
+	// Translations describe the same person in other languages.
+	Translations map[Language]Subject
 }
 
 // Observation is a place the person was known to be at a time.
@@ -49,6 +51,8 @@ type Landmark struct {
 	Point Point
 	// Usual is true if the missing person often goes there.
 	Usual bool
+	// Translations are its names in other languages.
+	Translations map[Language]string
 }
 
 // Searcher is a neighbor on a live call who agreed to go and look.

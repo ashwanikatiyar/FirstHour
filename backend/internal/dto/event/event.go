@@ -64,6 +64,9 @@ type (
 		CallID  string `json:"call_id"`
 		ByAgent bool   `json:"by_agent"`
 		Text    string `json:"text"`
+		// Language is left out for English.
+		Language    string `json:"language,omitempty"`
+		Translation string `json:"translation,omitempty"`
 	}
 
 	// Call is about one call.

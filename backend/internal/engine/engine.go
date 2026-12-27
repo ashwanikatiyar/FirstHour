@@ -12,6 +12,7 @@ import (
 	"github.com/ashwanikatiyar/FirstHour/backend/internal/constants"
 	"github.com/ashwanikatiyar/FirstHour/backend/internal/domain"
 	"github.com/ashwanikatiyar/FirstHour/backend/internal/event"
+	"github.com/ashwanikatiyar/FirstHour/backend/internal/prompt"
 	"github.com/ashwanikatiyar/FirstHour/backend/internal/service"
 	"github.com/ashwanikatiyar/FirstHour/backend/internal/session"
 )
@@ -101,12 +102,12 @@ func (e *Engine) Stop() {
 }
 
 // NewSession prepares a call that is wired to this engine.
-func (e *Engine) NewSession(id domain.CallID, caller domain.Caller, search domain.Search, speaker session.Speaker, understander session.Understander, phrases session.Phrasebook) *session.Session {
+func (e *Engine) NewSession(id domain.CallID, caller domain.Caller, search domain.Search, speaker session.Speaker, understander session.Understander) *session.Session {
 	return session.New(id, caller, search, speaker, session.Dependencies{
 		Log:          e.log,
 		Events:       e.bus,
 		Understander: understander,
-		Phrasebook:   phrases,
+		Phrasebooks:  func(language domain.Language) session.Phrasebook { return prompt.In(language) },
 		Timing: session.Timing{
 			UnderstandTimeout: e.cfg.Call.UnderstandTimeout,
 			StuckAfter:        constants.CallStuckAfter,

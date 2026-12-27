@@ -14,7 +14,13 @@ type (
 	CallerStartedSpeaking struct{}
 
 	// CallerFinishedTurn means the caller stopped and this is what they said.
-	CallerFinishedTurn struct{ Text string }
+	CallerFinishedTurn struct {
+		Text string
+		// Language is the tag of the language that was heard, if known.
+		Language string
+		// Translation is the same in English. Only simulated people have one.
+		Translation string
+	}
 
 	// CallerWentQuiet means a sound from the caller led to no words, such as a
 	// cough or a passing car.

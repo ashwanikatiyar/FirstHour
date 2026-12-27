@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 	"slices"
+	"strings"
 	"time"
 	"unicode/utf8"
 
@@ -31,7 +32,7 @@ type Dependencies struct {
 	Log          *slog.Logger
 	Events       event.Publisher
 	Understander Understander
-	Phrasebook   Phrasebook
+	Phrasebooks  Phrasebooks
 	Timing       Timing
 }
 
@@ -45,15 +46,16 @@ type Session struct {
 	mailbox *queue.Queue[message]
 
 	// Everything below belongs to the goroutine in Run.
-	unread     []message     // taken from the mailbox but not handled yet
-	caller     activity      // the caller is talking
-	thinking   activity      // the caller finished, and the agent is working out a reply
-	agent      activity      // the agent is talking, or is about to
+	unread     []message // taken from the mailbox but not handled yet
+	caller     activity  // the caller is talking
+	thinking   activity  // the caller finished, and the agent is working out a reply
+	agent      activity  // the agent is talking, or is about to
+	language   domain.Language
 	turn       int           // counts what the caller said, to spot a late reply
-	saying     string        // the agent's latest words
+	saying     spoken        // the agent's latest words
 	voice      event.Speaker // who people watching a drill were last told about
 	voiceHeard bool          // the agent's latest words have begun to play
-	held       string        // a reply that waits to see if the caller says more
+	held       spoken        // a reply that waits to see if the caller says more
 	current    *delivery     // the redirect being said now
 	pending    *delivery     // the redirect waiting for its moment
 	lastHeard  *domain.Redirect
@@ -64,22 +66,31 @@ type Session struct {
 	leaving    bool      // the agent is saying goodbye
 }
 
+// spoken is something for the agent to say. Translation is the same in English,
+// for people who watch a drill.
+type spoken struct{ text, translation string }
+
 // delivery is one redirect on its way to being heard.
 type delivery struct {
 	redirect  domain.Redirect
-	text      string
+	text      string // set when it is said, because the language may change before
 	attempts  int
 	startedAt time.Time
 }
 
 // New prepares a session. Nothing happens until Run.
 func New(callID domain.CallID, person domain.Caller, search domain.Search, speaker Speaker, deps Dependencies) *Session {
+	language := person.Language
+	if language == "" {
+		language = domain.English
+	}
 	return &Session{
 		Dependencies: deps,
 		callID:       callID,
 		person:       person,
 		search:       search,
 		speaker:      speaker,
+		language:     language,
 		voice:        event.SpeakerNobody,
 		mailbox:      queue.New[message](constants.SessionMailboxLimit),
 	}
@@ -113,7 +124,7 @@ func (s *Session) Run(ctx context.Context) error {
 		s.publish(ctx, event.SearcherAvailable{Searcher: domain.Searcher{CallID: s.callID, Position: *s.person.Position}})
 	}
 	s.leaveAt = time.Now().Add(s.Timing.MaxLength)
-	if err := s.say(ctx, s.Phrasebook.Opening(s.search), false); err != nil {
+	if err := s.say(ctx, s.phrase(s.opening), false); err != nil {
 		return err
 	}
 
@@ -160,7 +171,7 @@ func (s *Session) handle(ctx context.Context, received message) error {
 	case CallerInterrupted:
 		s.onInterrupted(ctx, m.Heard)
 	case CallerFinishedTurn:
-		s.onCallerFinished(ctx, m.Text)
+		s.onCallerFinished(ctx, m)
 	case AgentStartedSpeaking:
 		s.onAgentStarted(ctx)
 	case AgentFinishedSpeaking:
@@ -175,7 +186,7 @@ func (s *Session) handle(ctx context.Context, received message) error {
 
 // onRedirect stores a redirect and says it if this is a good moment.
 func (s *Session) onRedirect(ctx context.Context, redirect domain.Redirect) error {
-	arriving := &delivery{redirect: redirect, text: s.Phrasebook.Redirect(s.search.Subject, redirect)}
+	arriving := &delivery{redirect: redirect}
 	if s.leaving {
 		s.undelivered(ctx, arriving, event.UndeliveredCallEnded)
 		return nil
@@ -217,24 +228,29 @@ func (s *Session) speakPending(ctx context.Context) error {
 	s.current, s.pending = s.pending, nil
 	s.current.attempts++
 	s.current.startedAt = time.Now()
-	return s.say(ctx, s.current.text, replace)
+	words := s.phrase(func(language domain.Language) string {
+		return s.Phrasebooks(language).Redirect(s.search.Subject.In(language), s.current.redirect.News, s.search.PlaceIn(language, s.current.redirect.Place))
+	})
+	s.current.text = words.text
+	return s.say(ctx, words, replace)
 }
 
-func (s *Session) onCallerFinished(ctx context.Context, text string) {
+func (s *Session) onCallerFinished(ctx context.Context, said CallerFinishedTurn) {
 	s.caller.stop()
 	s.asked = false
 	if s.leaving {
 		return
 	}
+	s.followLanguage(said)
 	s.thinking.start()
-	s.held = "" // the caller has moved on
+	s.held = spoken{} // the caller has moved on
 	s.turn++
 	turn := Turn{
-		Search: s.search, CallID: s.callID, Text: text, History: slices.Clone(s.history),
+		Search: s.search, CallID: s.callID, Text: said.Text, Language: s.language, History: slices.Clone(s.history),
 		Redirect: s.lastHeard, HeardAt: time.Now(),
 	}
-	s.remember(Line{Text: text})
-	s.show(ctx, event.LineSpoken{CallID: s.callID, Text: text})
+	s.remember(Line{Text: said.Text})
+	s.show(ctx, event.LineSpoken{CallID: s.callID, Text: said.Text, Language: s.language, Translation: said.Translation})
 	number := s.turn
 	go func() { // slow work happens elsewhere, so the mailbox keeps moving
 		ctx, cancel := context.WithTimeout(ctx, s.Timing.UnderstandTimeout)
@@ -245,10 +261,10 @@ func (s *Session) onCallerFinished(ctx context.Context, text string) {
 }
 
 func (s *Session) onUnderstood(ctx context.Context, m understood) error {
-	reply := m.result.Reply
+	reply := spoken{text: m.result.Reply, translation: m.result.Translation}
 	if m.err != nil {
 		s.Log.WarnContext(ctx, "could not understand the caller", slog.Any(constants.LogKeyError, m.err))
-		reply = s.Phrasebook.DidNotCatch()
+		reply = s.phrase(func(language domain.Language) string { return s.Phrasebooks(language).DidNotCatch() })
 	}
 	if offer := m.result.Offer; offer != nil {
 		s.publish(ctx, event.SearcherAvailable{Searcher: domain.Searcher{CallID: s.callID, Position: offer.Point}})
@@ -276,11 +292,11 @@ func (s *Session) resume(ctx context.Context) error {
 	if s.leaving {
 		return nil
 	}
-	if s.held == "" || s.caller.active || s.thinking.active {
+	if s.held.text == "" || s.caller.active || s.thinking.active {
 		return s.speakPending(ctx)
 	}
 	reply := s.held
-	s.held = ""
+	s.held = spoken{}
 	return s.say(ctx, reply, false)
 }
 
@@ -310,7 +326,9 @@ func (s *Session) onAgentStarted(ctx context.Context) {
 		return
 	}
 	s.voiceHeard = true
-	s.show(ctx, event.LineSpoken{CallID: s.callID, ByAgent: true, Text: s.saying})
+	s.show(ctx, event.LineSpoken{
+		CallID: s.callID, ByAgent: true, Text: s.saying.text, Language: s.language, Translation: s.saying.translation,
+	})
 	if s.current != nil {
 		s.current.startedAt = time.Now()
 	}
@@ -364,7 +382,7 @@ func (s *Session) checkTheTime(ctx context.Context) error {
 		return s.leave(ctx)
 	case !s.asked && now.Sub(s.quietSince) >= s.Timing.AskAfter:
 		s.asked = true
-		return s.say(ctx, s.Phrasebook.StillThere(), false)
+		return s.say(ctx, s.phrase(func(language domain.Language) string { return s.Phrasebooks(language).StillThere() }), false)
 	}
 	return nil
 }
@@ -373,7 +391,7 @@ func (s *Session) checkTheTime(ctx context.Context) error {
 func (s *Session) leave(ctx context.Context) error {
 	s.leaving = true
 	s.leaveAt = time.Now() // starts the time a goodbye may take
-	return s.say(ctx, s.Phrasebook.Goodbye(), s.agent.active)
+	return s.say(ctx, s.phrase(func(language domain.Language) string { return s.Phrasebooks(language).Goodbye() }), s.agent.active)
 }
 
 func (s *Session) anyoneActive() bool {
@@ -413,12 +431,35 @@ func (s *Session) untilCheck() time.Duration {
 	return min(wait, s.Timing.AskAfter-time.Since(s.quietSince))
 }
 
-func (s *Session) say(ctx context.Context, text string, replace bool) error {
+// followLanguage switches to the language the caller speaks. A word or two is not
+// enough, because names and "no" sound alike in many languages.
+func (s *Session) followLanguage(said CallerFinishedTurn) {
+	heard, known := domain.ParseLanguage(said.Language)
+	if known && len(strings.Fields(said.Text)) >= constants.LanguageSwitchWords {
+		s.language = heard
+	}
+}
+
+func (s *Session) opening(language domain.Language) string {
+	return s.Phrasebooks(language).Opening(s.search.Subject.In(language), s.search.IsDrill)
+}
+
+// phrase words something in the caller's language, and in English for people who
+// watch.
+func (s *Session) phrase(in func(domain.Language) string) spoken {
+	words := spoken{text: in(s.language)}
+	if s.language != domain.English {
+		words.translation = in(domain.English)
+	}
+	return words
+}
+
+func (s *Session) say(ctx context.Context, words spoken, replace bool) error {
 	s.agent.start()
 	s.voiceHeard = false
-	s.saying = text
-	s.remember(Line{ByAgent: true, Text: text})
-	if err := s.speaker.Say(ctx, Utterance{Text: text, ReplaceCurrent: replace}); err != nil {
+	s.saying = words
+	s.remember(Line{ByAgent: true, Text: words.text})
+	if err := s.speaker.Say(ctx, Utterance{Text: words.text, Language: s.language, ReplaceCurrent: replace}); err != nil {
 		return fmt.Errorf("speak on call: %w", err)
 	}
 	return nil

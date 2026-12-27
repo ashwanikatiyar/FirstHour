@@ -45,22 +45,37 @@ func Offset(northMeters, eastMeters float64) domain.Point {
 	}
 }
 
+// in gives a place its names in the other languages the agent speaks.
+func in(spanish, hindi string) map[domain.Language]string {
+	return map[domain.Language]string{domain.Spanish: spanish, domain.Hindi: hindi}
+}
+
 // Walter returns the practice search as it looks at the given time.
 func Walter(now time.Time) domain.Search {
 	return domain.Search{
 		Subject: domain.Subject{
 			Name: "Walter", Appearance: "a blue cardigan and white hair",
 			Calming: "He was a mail carrier for forty years, so ask him about his route.",
+			Translations: map[domain.Language]domain.Subject{
+				domain.Spanish: {
+					Name: "Walter", Appearance: "un suéter azul y tiene el pelo blanco",
+					Calming: "Fue cartero durante cuarenta años, así que pregúntele por su ruta.",
+				},
+				domain.Hindi: {
+					Name: "वॉल्टर", Appearance: "नीला कार्डिगन और सफ़ेद बाल",
+					Calming: "वे चालीस साल तक डाकिया थे, इसलिए उनसे उनके रास्ते के बारे में पूछिए।",
+				},
+			},
 		},
 		LastTrusted: domain.Observation{Point: home, Place: "his home", At: now.Add(-missingFor)},
 		Landmarks: []domain.Landmark{
-			{ID: Home, Name: "Walter's home", Point: home},
-			{ID: Bakery, Name: "the bakery", Point: BakeryAt},
-			{ID: Park, Name: "the park gate", Point: ParkAt},
-			{ID: Library, Name: "the library", Point: LibraryAt, Usual: true},
-			{ID: Station, Name: "the train station", Point: StationAt, Usual: true},
-			{ID: School, Name: "the school", Point: SchoolAt},
-			{ID: Church, Name: "the church", Point: ChurchAt, Usual: true},
+			{ID: Home, Name: "Walter's home", Point: home, Translations: in("la casa de Walter", "वॉल्टर का घर")},
+			{ID: Bakery, Name: "the bakery", Point: BakeryAt, Translations: in("la panadería", "बेकरी")},
+			{ID: Park, Name: "the park gate", Point: ParkAt, Translations: in("la puerta del parque", "पार्क का गेट")},
+			{ID: Library, Name: "the library", Point: LibraryAt, Usual: true, Translations: in("la biblioteca", "पुस्तकालय")},
+			{ID: Station, Name: "the train station", Point: StationAt, Usual: true, Translations: in("la estación de tren", "रेलवे स्टेशन")},
+			{ID: School, Name: "the school", Point: SchoolAt, Translations: in("la escuela", "स्कूल")},
+			{ID: Church, Name: "the church", Point: ChurchAt, Usual: true, Translations: in("la iglesia", "गिरजाघर")},
 		},
 		IsDrill:   true,
 		StartedAt: now,

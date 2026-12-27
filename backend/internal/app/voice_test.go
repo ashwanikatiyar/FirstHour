@@ -247,7 +247,7 @@ func TestInboundCallTalksToTheAgent(t *testing.T) {
 	w := startWorld(t, nil)
 	answer := w.dial("CA-1", "")
 	callID := callIDFrom(t, answer)
-	if answer.Connect.Relay.URL != "wss://firsthour.example/twilio/relay" ||
+	if answer.Connect.Relay.URL != "wss://firsthour.example/twilio/relay" || answer.Connect.Relay.ListenLanguage != "multi" ||
 		answer.Connect.Action != "https://firsthour.example/twilio/voice/relay-ended" {
 		t.Errorf("instructions %+v", answer.Connect)
 	}

@@ -11,6 +11,7 @@ import (
 	"github.com/ashwanikatiyar/FirstHour/backend/internal/config"
 	"github.com/ashwanikatiyar/FirstHour/backend/internal/constants"
 	"github.com/ashwanikatiyar/FirstHour/backend/internal/domain"
+	"github.com/ashwanikatiyar/FirstHour/backend/internal/dto/twiml"
 	"github.com/ashwanikatiyar/FirstHour/backend/internal/engine"
 	"github.com/ashwanikatiyar/FirstHour/backend/internal/handler"
 	"github.com/ashwanikatiyar/FirstHour/backend/internal/integration/ai/openai"
@@ -41,16 +42,18 @@ type Voice struct {
 // NewVoice connects the phone account to the engine. APIURL is where Twilio's
 // API lives, which tests replace.
 func NewVoice(cfg config.Config, log *slog.Logger, running *engine.Engine, store service.CallStore, usage service.UsageStore, drills *service.DrillService, alias service.Aliaser, apiURL string) *Voice {
-	phrases := prompt.English{}
 	v := &Voice{
 		log: log, engine: running, stop: make(chan struct{}), understander: NewUnderstander(cfg.AI),
 		settings: handler.TwilioSettings{
 			AccountSID: cfg.Twilio.AccountSID,
-			RelayURL:   publicAddress(cfg.HTTP.PublicURL, constants.SchemeSecureSocket, constants.PathRelay),
-			EndedURL:   publicAddress(cfg.HTTP.PublicURL, cfg.HTTP.PublicURL.Scheme, constants.PathVoiceEnded),
-			CodeURL:    publicAddress(cfg.HTTP.PublicURL, cfg.HTTP.PublicURL.Scheme, constants.PathVoiceCode),
+			Agent: twiml.Agent{
+				RelayURL: publicAddress(cfg.HTTP.PublicURL, constants.SchemeSecureSocket, constants.PathRelay),
+				EndedURL: publicAddress(cfg.HTTP.PublicURL, cfg.HTTP.PublicURL.Scheme, constants.PathVoiceEnded),
+				Listen:   cfg.Call.Language,
+			},
+			CodeURL: publicAddress(cfg.HTTP.PublicURL, cfg.HTTP.PublicURL.Scheme, constants.PathVoiceCode),
 			Words: handler.Announcements{
-				AskCode: phrases.AskCode(), WrongCode: phrases.WrongCode(), Closed: phrases.Closed(), Broken: phrases.Broken(),
+				AskCode: prompt.AskCode, WrongCode: prompt.WrongCode, Closed: prompt.Closed, Broken: prompt.Broken,
 			},
 		},
 	}
@@ -59,8 +62,7 @@ func NewVoice(cfg config.Config, log *slog.Logger, running *engine.Engine, store
 		AccountSID: cfg.Twilio.AccountSID,
 		AuthToken:  cfg.Twilio.AuthToken.Reveal(),
 		From:       cfg.Twilio.From,
-		RelayURL:   v.settings.RelayURL,
-		EndedURL:   v.settings.EndedURL,
+		Agent:      v.settings.Agent,
 		StatusURL:  publicAddress(cfg.HTTP.PublicURL, cfg.HTTP.PublicURL.Scheme, constants.PathVoiceStatus),
 		MaxLength:  cfg.Call.MaxLength,
 	})
@@ -121,7 +123,7 @@ func (v *Voice) RunLine(ctx context.Context, connection socket.Socket) error {
 	}()
 
 	line := twilio.NewLine(v.log, connection)
-	live := v.engine.NewSession(call.ID, domain.Caller{Witness: call.Witness}, search, line, v.understander, prompt.English{})
+	live := v.engine.NewSession(call.ID, domain.Caller{Witness: call.Witness}, search, line, v.understander)
 	line.Connect(live)
 	lineEnded := make(chan error, 1)
 	go func() { lineEnded <- line.Run(lineCtx) }()
