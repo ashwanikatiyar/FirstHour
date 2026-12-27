@@ -39,6 +39,29 @@ test("the start page is readable by everyone", async ({ page }) => {
   expect(violations.map(({ id }) => id)).toEqual([]);
 });
 
+test("Walter's street moves until a visitor stops it", async ({ page, browser }) => {
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  await page.goto("/");
+  const street = page.locator("canvas");
+  const picture = () => street.evaluate((canvas: HTMLCanvasElement) => canvas.toDataURL());
+  await page.getByRole("button", { name: "Ring a neighbor" }).click();
+  const before = await picture();
+  await expect.poll(picture).not.toBe(before);
+  await page.getByRole("button", { name: "Pause the street" }).click();
+  await expect(page.getByRole("button", { name: "Play the street" })).toBeVisible();
+  const paused = await picture();
+  await page.waitForTimeout(500);
+  expect(await picture()).toBe(paused);
+  expect(errors).toEqual([]);
+
+  // Somebody who asked their device for less motion gets a still picture.
+  const calm = await browser.newPage({ reducedMotion: "reduce" });
+  await calm.goto("/");
+  await expect(calm.getByRole("button", { name: "Play the street" })).toBeVisible();
+  await calm.close();
+});
+
 test("a broken or expired link says so", async ({ page }) => {
   await page.goto("/search/?id=srch_1");
   await expect(page.getByRole("heading", { name: "This link is not complete" })).toBeVisible();

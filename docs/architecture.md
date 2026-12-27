@@ -368,6 +368,7 @@ The frontend is a small Next.js and TypeScript app with five pages, layered the 
 | Components | `src/components` | Reusable buttons, cards and dialogs | Call services |
 | Shared | `src/config`, `src/constants`, `src/lib` | Settings, fixed values, logger, error handling, map adapter | Import a feature |
 
+- **Walter’s street:** the start page draws a small endless neighborhood on a canvas (`src/lib/street`). What happens is plain code that can be tested without drawing (`step.ts`), and drawing only reads it. It stops while it cannot be seen, stands still for people who prefer less motion, and has a pause button. Everything it shows is also said in words.
 - **State:** server data goes through TanStack Query. Live events go through one reducer, which reloads the search if a sequence number is missed.
 - **Drills:** what is said in a drill is sent live as `line.spoken` to whoever holds the view token. It is kept in memory until the drill is deleted, after 30 minutes, and is never stored or logged.
 - **View token:** it travels in the first socket message and in the part of the page address after the #, so it reaches no server log.

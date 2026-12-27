@@ -7,16 +7,35 @@
 /* A flyer on a pole: big, plain, and readable from across the street. */
 .flyer {
   grid-area: flyer;
+  position: sticky; /* it stays in view if the other half is longer */
+  top: 0;
+  align-self: start;
+  height: 100dvh;
+  min-height: max-content;
   display: grid;
-  align-content: center;
-  gap: clamp(1.25rem, 3vw, 2.25rem);
-  padding: clamp(1.5rem, 5vw, 5rem);
+  grid-template-rows: auto 1fr;
+  overflow: hidden;
   background: var(--paper);
 }
 
+/* The street lies behind, so the words let the pointer through to it. */
+.words {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  gap: clamp(0.75rem, 2vh, 1.5rem);
+  padding: clamp(1.5rem, 5vh, 4rem) clamp(1.5rem, 5vw, 5rem) 1rem;
+  pointer-events: none;
+}
+
+.words > * {
+  justify-self: start;
+  pointer-events: auto;
+}
+
 .flyer h1 {
-  max-width: 9ch;
-  font-size: clamp(3.25rem, min(9.2vw, 14.5vh), 8.5rem);
+  max-width: 13ch;
+  font-size: clamp(3rem, min(7vw, 11.5vh), 7.5rem);
   font-stretch: 68%;
   font-weight: 860;
   letter-spacing: -0.015em;
@@ -118,10 +137,14 @@
 }
 
 @media (max-width: 56rem) {
+  .flyer {
+    position: relative;
+    height: auto;
+  }
   .page {
     grid-template: "flyer" auto "start" auto "footer" auto / minmax(0, 1fr);
   }
   .flyer h1 {
-    font-size: clamp(3.25rem, 17vw, 7rem);
+    font-size: clamp(3rem, 14vw, 6rem);
   }
 }
