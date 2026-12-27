@@ -72,7 +72,7 @@ func (s *RedirectService) Handle(ctx context.Context, e event.Event) error {
 			return s.sendSomeoneElse(ctx, payload.Redirect)
 		case domain.NewsLook: // somebody else may look there later
 			return s.store.ForgetRedirect(ctx, payload.Redirect.ID)
-		case domain.NewsConfirmed, domain.NewsThanks, domain.NewsCoach:
+		case domain.NewsConfirmed, domain.NewsThanks, domain.NewsCoach, domain.NewsFamily:
 		}
 	}
 	return nil

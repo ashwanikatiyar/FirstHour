@@ -159,7 +159,12 @@ func (w *world) webhook(path string, form url.Values) (int, twiml.Response) {
 // in the end.
 func (w *world) dial(callSID, code string) twiml.Response {
 	w.t.Helper()
-	_, answer := w.webhook("/twilio/voice/inbound", url.Values{"CallSid": {callSID}})
+	return w.dialFrom(callSID, "", code)
+}
+
+func (w *world) dialFrom(callSID, number, code string) twiml.Response {
+	w.t.Helper()
+	_, answer := w.webhook("/twilio/voice/inbound", url.Values{"CallSid": {callSID}, "From": {number}})
 	if answer.Gather == nil {
 		return answer
 	}
@@ -478,4 +483,63 @@ func TestOnePhoneCannotConfirmItsOwnReport(t *testing.T) {
 			}
 		})
 	}
+}
+
+// found plays a drill on two phones until the searcher has found Walter and is
+// about to be connected with his family.
+func found(t *testing.T, w *world) (finder *phone, watching *viewer) {
+	t.Helper()
+	drill := w.startDrill("nobody")
+	watching = w.watch(drill.SearchID, drill.ViewToken, 0)
+	first, second := w.dialFrom("CA-baker", "+18165550121", drill.Code), w.dialFrom("CA-daniel", "+18165550122", drill.Code)
+	baker, daniel := w.openRelay("CA-baker", callIDFrom(t, first)), w.openRelay("CA-daniel", callIDFrom(t, second))
+	baker.hears("Walter")
+	daniel.hears("Walter")
+	baker.says("I saw him at the park gate.")
+	baker.hears("That really helps")
+	daniel.says("I saw him at the park gate.")
+	daniel.hears("That really helps")
+	daniel.hears("walk up slowly from the front")
+	return daniel, watching
+}
+
+func TestTheFinderIsConnectedWithTheFamily(t *testing.T) {
+	for name, answered := range map[string]bool{"they answer": true, "voicemail": false} {
+		t.Run(name, func(t *testing.T) {
+			w := startWorld(t, map[string]string{"CALL_FAMILY": "+18165550199"})
+			daniel, watching := found(t, w)
+			daniel.hears("connect you with Grace")
+			if end := daniel.receive(); end["type"] != "end" || end["handoffData"] != "family" {
+				t.Fatalf("the agent left with %v", end)
+			}
+
+			_, next := w.webhook("/twilio/voice/relay-ended", url.Values{"CallSid": {"CA-daniel"}, "SessionStatus": {"ended"}, "HandoffData": {"family"}})
+			if next.Dial == nil || next.Dial.Number.Digits != "+18165550199" || next.Dial.TimeLimit < 60 || next.Dial.TimeLimit > 300 {
+				t.Fatalf("instructions = %+v, want a call to the family", next)
+			}
+			_, greeting := w.webhook(strings.TrimPrefix(next.Dial.Number.URL, testPublic), url.Values{"CallSid": {"CA-grace"}, "ParentCallSid": {"CA-daniel"}})
+			if greeting.Gather == nil || greeting.Hangup == nil || !strings.Contains(greeting.Gather.Say, "AI assistant") || !strings.Contains(greeting.Gather.Say, "practice drill") {
+				t.Fatalf("the family hears %+v", greeting)
+			}
+			if answered {
+				status, silence := w.webhook(strings.TrimPrefix(greeting.Gather.Action, testPublic), url.Values{"CallSid": {"CA-grace"}, "ParentCallSid": {"CA-daniel"}, "Digits": {"1"}})
+				if status != http.StatusOK || silence.Hangup != nil || silence.Say != "" {
+					t.Errorf("status %d, %+v; want no words, so that they are connected", status, silence)
+				}
+				watching.waitFor("family.joined")
+			}
+			_, after := w.webhook(strings.TrimPrefix(next.Dial.Action, testPublic), url.Values{"CallSid": {"CA-daniel"}, "DialCallDuration": {"20"}})
+			if sorry := strings.Contains(after.Say, "did not answer"); after.Hangup == nil || sorry == answered {
+				t.Errorf("answered: %v, and then the finder hears %+v", answered, after)
+			}
+		})
+	}
+}
+
+// Without a family contact, the finder keeps the agent.
+func TestWithoutAFamilyTheAgentStays(t *testing.T) {
+	w := startWorld(t, nil)
+	daniel, _ := found(t, w)
+	daniel.says("I can look near the library.")
+	daniel.hears("stay on the line")
 }

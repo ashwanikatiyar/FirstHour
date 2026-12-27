@@ -136,7 +136,7 @@ func callService(t *testing.T, dialer service.Dialer, daily int, numbers ...stri
 	limits := domain.UsageLimits{Daily: daily, Total: daily}
 	return service.NewCallService(log, store,
 		service.NewDrillService(log, store, bus, drill.Walter, service.DrillLimits{OpenFor: 15 * time.Minute, KeepFor: 30 * time.Minute, Most: 10}), dialer,
-		service.NewBudgetService(store, true, limits, perCall), signer.New(), neighbors)
+		service.NewBudgetService(store, true, limits, perCall), signer.New(), bus, neighbors)
 }
 
 // answer takes a call from somebody without a code.

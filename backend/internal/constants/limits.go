@@ -21,6 +21,7 @@ const (
 	EventConsumerSighting = "sighting service"
 	EventConsumerRoster   = "roster service"
 	EventConsumerCalls    = "live calls"
+	EventConsumerFamily   = "family service"
 	EventConsumerJournal  = "journal"
 	EventConsumerStage    = "simulated people"
 	EventConsumerTimeline = "timeline"
@@ -35,6 +36,9 @@ const (
 	SightingCorroborationWindow   = 15 * time.Minute
 	SightingClockTolerance        = time.Minute
 )
+
+// FamilyShortestTalk is how much of a call must be left to connect the family.
+const FamilyShortestTalk = time.Minute
 
 // UsualPlaceWithin is how far, in meters, a searcher is asked to walk to a place
 // where nobody has reported the person.

@@ -78,6 +78,11 @@ func (s *BudgetService) Open(ctx context.Context) (bool, error) {
 	return s.open, nil
 }
 
+// Left is how long a call that began earlier may still last.
+func (s *BudgetService) Left(call domain.Call) time.Duration {
+	return s.perCall - time.Since(call.CreatedAt)
+}
+
 // Settle records how long a call really lasted.
 func (s *BudgetService) Settle(ctx context.Context, callID domain.CallID, lasted time.Duration) error {
 	if err := s.store.Settle(ctx, callID, domain.BilledMinutes(lasted)); err != nil {

@@ -16,7 +16,7 @@ const sighting = z.object({
     })
     .optional(),
 });
-const news = z.enum(["look", "check", "confirmed", "thanks", "coach"]);
+const news = z.enum(["look", "check", "confirmed", "thanks", "coach", "family"]);
 const redirect = z.object({
   id: z.string(),
   sighting_id: z.string(),
@@ -44,6 +44,7 @@ const payloads = {
   "searcher.available": call.extend({ position: point }),
   "sighting.reported": sighting,
   "sighting.scored": sighting.required({ assessment: true }),
+  "family.joined": call.extend({ name: z.string() }),
   "place.empty": call.extend({ place, news }),
   "sighting.not_found": z.object({ id: z.string(), call_id: z.string(), by: z.string(), place }),
   "redirect.ordered": redirect,

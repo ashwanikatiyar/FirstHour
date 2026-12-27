@@ -24,6 +24,10 @@ type Call struct {
 	ProviderID string
 	Witness    WitnessID
 	CreatedAt  time.Time
+	// FamilyCallID counts the minutes of the family's side. It is set once this
+	// caller found the person and is about to be connected.
+	FamilyCallID CallID
+	FamilyJoined bool
 }
 
 // PhoneNumber is a number in international form, such as +18165550123. It hides
@@ -40,6 +44,9 @@ func ParsePhoneNumber(text string) (PhoneNumber, bool) {
 	}
 	return PhoneNumber{text}, true
 }
+
+// IsSet reports whether there is a number.
+func (p PhoneNumber) IsSet() bool { return p.digits != "" }
 
 // E164 returns the full number, for dialing only.
 func (p PhoneNumber) E164() string { return p.digits }

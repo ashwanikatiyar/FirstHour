@@ -4,6 +4,7 @@ package twiml
 import (
 	"encoding/xml"
 	"fmt"
+	"time"
 
 	"github.com/ashwanikatiyar/FirstHour/backend/internal/constants"
 )
@@ -16,6 +17,7 @@ type (
 		Gather   *Gather  `xml:"Gather,omitempty"`
 		Redirect string   `xml:"Redirect,omitempty"`
 		Connect  *Connect `xml:"Connect,omitempty"`
+		Dial     *Dial    `xml:"Dial,omitempty"`
 		Hangup   *Hangup  `xml:"Hangup,omitempty"`
 	}
 
@@ -55,6 +57,23 @@ type (
 	Parameter struct {
 		Name  string `xml:"name,attr"`
 		Value string `xml:"value,attr"`
+	}
+
+	// Dial connects the caller with another phone. Action is called when that is
+	// over.
+	Dial struct {
+		Action    string `xml:"action,attr"`
+		CallerID  string `xml:"callerId,attr"`
+		Timeout   int    `xml:"timeout,attr"`
+		TimeLimit int    `xml:"timeLimit,attr"`
+		Number    Number `xml:"Number"`
+	}
+
+	// Number is whom to dial. What URL answers is played to them before they are
+	// connected.
+	Number struct {
+		URL    string `xml:"url,attr"`
+		Digits string `xml:",chardata"`
 	}
 
 	// Hangup ends the call.
@@ -103,6 +122,33 @@ func AskForCode(words, address string) Response {
 		Redirect: address,
 	}
 }
+
+// Relative is what stays the same whenever the family is called.
+type Relative struct {
+	CallerID    string
+	GreetingURL string
+	EndedURL    string
+}
+
+// Call connects a finder with this number for at most the given time.
+func (r Relative) Call(number string, most time.Duration) Response {
+	return Response{Dial: &Dial{
+		Action: r.EndedURL, CallerID: r.CallerID, TimeLimit: int(most.Seconds()),
+		Timeout: int(constants.TwilioRingFor.Seconds()), Number: Number{URL: r.GreetingURL, Digits: number},
+	}}
+}
+
+// AskForKey says words and waits for any key. Address is called once it is
+// pressed; otherwise the call ends.
+func AskForKey(words, address string) Response {
+	return Response{
+		Gather: &Gather{Action: address, Input: constants.GatherKeys, NumDigits: 1, Timeout: int(constants.GatherTimeout.Seconds()), Say: words},
+		Hangup: &Hangup{},
+	}
+}
+
+// Continue gives no instruction, which connects somebody who has pressed a key.
+func Continue() Response { return Response{} }
 
 // Goodbye says something, if there is anything to say, and hangs up.
 func Goodbye(words string) Response { return Response{Say: words, Hangup: &Hangup{}} }

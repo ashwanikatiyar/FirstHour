@@ -66,6 +66,8 @@ func payloadToDTO(payload event.Payload) (any, error) {
 		redirect := redirectToDTO(p.Redirect)
 		redirect.Reason = string(p.Reason)
 		return redirect, nil
+	case event.FamilyJoined:
+		return dto.Family{CallID: string(p.CallID), Name: p.Name}, nil
 	case event.SearchClosed:
 		return dto.Empty{}, nil
 	}

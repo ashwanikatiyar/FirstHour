@@ -50,6 +50,15 @@ describe("a recorded drill", () => {
     expect(daniel.lines.every(({ language, translation }) => !language && !translation)).toBe(true);
   });
 
+  it("shows the family joining, and nothing of what they say", () => {
+    const daniel = whole.calls.find((call) => call.name === "Daniel")!;
+    expect(daniel).toMatchObject({ ended: true, family: "Grace" });
+    expect(daniel.lines.at(-1)?.text).toMatch(/^Now I'll connect you with Grace/);
+    expect(whole.story.map(({ text }) => text)).toContain(
+      "Grace, who is family, is talking to Daniel. The agent has left that call, so it is private.",
+    );
+  });
+
   it("explains why a prank moves nobody", () => {
     expect(whole.story.map(({ text }) => text)).toContain(
       "Leo reports Walter at the airport. No one is sent, because nobody could have walked that far.",
@@ -63,7 +72,7 @@ describe("a recorded drill", () => {
     expect(linksOf(whole)).toContainEqual(expect.objectContaining({ from: callOf("Daniel"), to: callOf("Rosa"), state: "heard" }));
     // The witness is thanked, not sent anywhere, so the map draws no route for her.
     expect(toScene(whole).routes).toHaveLength(2);
-    expect(toScene(whole).people).toHaveLength(0);
+    expect(toScene(whole).people.map(({ name }) => name)).toEqual(["Daniel"]); // he is still with Walter
   });
 });
 

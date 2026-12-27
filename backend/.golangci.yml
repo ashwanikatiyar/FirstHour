@@ -11,6 +11,9 @@ linters:
     - noctx
     - unconvert
     - unparam
+  settings:
+    misspell:
+      ignore-rules: [momento] # Spanish, not a misspelled "memento"
 formatters:
   enable:
     - gofmt

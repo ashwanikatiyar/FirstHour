@@ -44,9 +44,14 @@ func Introduce(ctx context.Context, connection socket.Socket) (Opening, error) {
 	}, nil
 }
 
-// Leave asks Twilio to take the call back, which ends it.
-func Leave(ctx context.Context, connection socket.Socket) error {
+// Leave asks Twilio to take the call back. That ends it, unless the family is to
+// be connected.
+func Leave(ctx context.Context, connection socket.Socket, toFamily bool) error {
 	ctx, cancel := context.WithTimeout(ctx, constants.RelayWriteTimeout)
 	defer cancel()
-	return socket.WriteJSON(ctx, connection, relay.NewEnd())
+	handoff := ""
+	if toFamily {
+		handoff = constants.RelayHandoffFamily
+	}
+	return socket.WriteJSON(ctx, connection, relay.NewEnd(handoff))
 }

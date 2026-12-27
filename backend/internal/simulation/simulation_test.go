@@ -11,6 +11,7 @@ import (
 
 	"github.com/ashwanikatiyar/FirstHour/backend/internal/config"
 	"github.com/ashwanikatiyar/FirstHour/backend/internal/domain"
+	"github.com/ashwanikatiyar/FirstHour/backend/internal/drill"
 	"github.com/ashwanikatiyar/FirstHour/backend/internal/event"
 	"github.com/ashwanikatiyar/FirstHour/backend/internal/simulation"
 )
@@ -35,6 +36,7 @@ func TestOneCallChangesAnother(t *testing.T) {
 		verdicts := map[string]domain.Verdict{}
 		var orders []event.RedirectOrdered
 		var spoken []event.RedirectSpoken
+		var relative string
 		for _, m := range moments {
 			switch p := m.Event.(type) {
 			case event.SightingScored:
@@ -43,6 +45,8 @@ func TestOneCallChangesAnother(t *testing.T) {
 				orders = append(orders, p)
 			case event.RedirectSpoken:
 				spoken = append(spoken, p)
+			case event.FamilyJoined:
+				relative = p.Name
 			case event.RedirectUndelivered:
 				t.Errorf("a redirect was not heard: %+v", p)
 			}
@@ -61,11 +65,14 @@ func TestOneCallChangesAnother(t *testing.T) {
 		for _, order := range orders {
 			news = append(news, order.Redirect.News)
 		}
-		if want := []domain.News{domain.NewsLook, domain.NewsLook, domain.NewsCheck, domain.NewsConfirmed, domain.NewsThanks, domain.NewsCoach}; !slices.Equal(news, want) {
+		if want := []domain.News{domain.NewsLook, domain.NewsLook, domain.NewsCheck, domain.NewsConfirmed, domain.NewsThanks, domain.NewsCoach, domain.NewsFamily}; !slices.Equal(news, want) {
 			t.Fatalf("news = %v, want %v", news, want)
 		}
 		if len(spoken) != len(orders) {
 			t.Fatalf("%d redirects were heard, want %d", len(spoken), len(orders))
+		}
+		if relative != drill.Relative {
+			t.Errorf("%q joined the finder's call, want Walter's daughter", relative)
 		}
 		said(t, moments, "agent to Mei", "Thank you for helping. Walter often goes to the train station.")
 		said(t, moments, "agent to Daniel", "If you can see Walter now, walk up slowly from the front")

@@ -19,6 +19,9 @@ const (
 	RouteVoiceCode    = "POST " + PathVoiceCode
 	RouteVoiceEnded   = "POST " + PathVoiceEnded
 	RouteVoiceStatus  = "POST " + PathVoiceStatus
+	RouteVoiceFamily  = "POST " + PathVoiceFamily
+	RouteFamilyJoined = "POST " + PathFamilyJoined
+	RouteFamilyEnded  = "POST " + PathFamilyEnded
 	RouteRelay        = "GET " + PathRelay
 )
 
@@ -28,6 +31,9 @@ const (
 	PathVoiceCode    = "/twilio/voice/code"
 	PathVoiceEnded   = "/twilio/voice/relay-ended"
 	PathVoiceStatus  = "/twilio/voice/status"
+	PathVoiceFamily  = "/twilio/voice/family"
+	PathFamilyJoined = "/twilio/voice/family-joined"
+	PathFamilyEnded  = "/twilio/voice/family-ended"
 	PathRelay        = "/twilio/relay"
 )
 

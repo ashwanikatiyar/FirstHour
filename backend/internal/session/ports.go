@@ -88,6 +88,8 @@ type Phrasebook interface {
 	// Goodbye is said before the agent ends a call.
 	Goodbye() string
 	Redirect(subject domain.Subject, news domain.News, place string) string
+	// Family announces that the caller will be connected with a relative.
+	Family(subject domain.Subject, relative string) string
 	DidNotCatch() string
 }
 

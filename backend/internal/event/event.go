@@ -29,6 +29,7 @@ const (
 	TypeRedirectOrdered     Type = constants.EventRedirectOrdered
 	TypeRedirectSpoken      Type = constants.EventRedirectSpoken
 	TypeRedirectUndelivered Type = constants.EventRedirectUndelivered
+	TypeFamilyJoined        Type = constants.EventFamilyJoined
 	TypeSearchClosed        Type = constants.EventSearchClosed
 )
 
@@ -169,6 +170,13 @@ type (
 		Reason   UndeliveredReason
 	}
 
+	// FamilyJoined means a relative is talking to the finder. The agent has left
+	// that call, so nobody else hears it.
+	FamilyJoined struct {
+		CallID domain.CallID
+		Name   string
+	}
+
 	// SearchClosed means the search is over.
 	SearchClosed struct{}
 )
@@ -187,4 +195,5 @@ func (SightingNotFound) EventType() Type    { return TypeSightingNotFound }
 func (RedirectOrdered) EventType() Type     { return TypeRedirectOrdered }
 func (RedirectSpoken) EventType() Type      { return TypeRedirectSpoken }
 func (RedirectUndelivered) EventType() Type { return TypeRedirectUndelivered }
+func (FamilyJoined) EventType() Type        { return TypeFamilyJoined }
 func (SearchClosed) EventType() Type        { return TypeSearchClosed }

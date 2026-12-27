@@ -42,18 +42,26 @@ type Voice struct {
 // NewVoice connects the phone account to the engine. APIURL is where Twilio's
 // API lives, which tests replace.
 func NewVoice(cfg config.Config, log *slog.Logger, running *engine.Engine, store service.CallStore, usage service.UsageStore, drills *service.DrillService, alias service.Aliaser, apiURL string) *Voice {
+	webhook := func(path string) string { return publicAddress(cfg.HTTP.PublicURL, cfg.HTTP.PublicURL.Scheme, path) }
 	v := &Voice{
 		log: log, engine: running, stop: make(chan struct{}), understander: NewUnderstander(cfg.AI),
 		settings: handler.TwilioSettings{
 			AccountSID: cfg.Twilio.AccountSID,
 			Agent: twiml.Agent{
 				RelayURL: publicAddress(cfg.HTTP.PublicURL, constants.SchemeSecureSocket, constants.PathRelay),
-				EndedURL: publicAddress(cfg.HTTP.PublicURL, cfg.HTTP.PublicURL.Scheme, constants.PathVoiceEnded),
+				EndedURL: webhook(constants.PathVoiceEnded),
 				Listen:   cfg.Call.Language,
 			},
-			CodeURL: publicAddress(cfg.HTTP.PublicURL, cfg.HTTP.PublicURL.Scheme, constants.PathVoiceCode),
+			CodeURL:         webhook(constants.PathVoiceCode),
+			FamilyJoinedURL: webhook(constants.PathFamilyJoined),
+			Family: twiml.Relative{
+				CallerID:    cfg.Twilio.From.E164(),
+				GreetingURL: webhook(constants.PathVoiceFamily),
+				EndedURL:    webhook(constants.PathFamilyEnded),
+			},
 			Words: handler.Announcements{
 				AskCode: prompt.AskCode, WrongCode: prompt.WrongCode, Closed: prompt.Closed, Broken: prompt.Broken,
+				FamilyMissed: prompt.FamilyMissed, FamilyGreeting: prompt.FamilyGreeting,
 			},
 		},
 	}
@@ -63,12 +71,13 @@ func NewVoice(cfg config.Config, log *slog.Logger, running *engine.Engine, store
 		AuthToken:  cfg.Twilio.AuthToken.Reveal(),
 		From:       cfg.Twilio.From,
 		Agent:      v.settings.Agent,
-		StatusURL:  publicAddress(cfg.HTTP.PublicURL, cfg.HTTP.PublicURL.Scheme, constants.PathVoiceStatus),
+		StatusURL:  webhook(constants.PathVoiceStatus),
 		MaxLength:  cfg.Call.MaxLength,
 	})
 	limits := domain.UsageLimits{Daily: cfg.Call.DailyMinutes, Total: cfg.Call.TotalMinutes}
 	v.budget = service.NewBudgetService(usage, cfg.Call.Enabled, limits, cfg.Call.MaxLength)
-	v.calls = service.NewCallService(log, store, drills, client, v.budget, alias, cfg.Twilio.Neighbors)
+	v.calls = service.NewCallService(log, store, drills, client, v.budget, alias, running.Events(), cfg.Twilio.Neighbors)
+	running.ConnectFamily(v.calls)
 	return v
 }
 
@@ -116,7 +125,11 @@ func (v *Voice) RunLine(ctx context.Context, connection socket.Socket) error {
 		return err
 	}
 
+	handedOver := false
 	defer func() {
+		if handedOver { // the call goes on without the agent
+			return
+		}
 		if err := v.calls.Left(context.WithoutCancel(ctx), call); err != nil {
 			v.log.ErrorContext(ctx, "could not record the minutes of a call", slog.Any(constants.LogKeyError, err))
 		}
@@ -129,8 +142,9 @@ func (v *Voice) RunLine(ctx context.Context, connection socket.Socket) error {
 	go func() { lineEnded <- line.Run(lineCtx) }()
 
 	callErr := v.engine.RunCall(ctx, live)
+	handedOver = live.HandedOver()
 	// Both fail harmlessly if the caller has already hung up.
-	_ = twilio.Leave(lineCtx, connection)
+	_ = twilio.Leave(lineCtx, connection, handedOver)
 	_ = connection.Close()
 	closeLine()
 	if err := errors.Join(callErr, <-lineEnded); err != nil && !errors.Is(err, context.Canceled) {

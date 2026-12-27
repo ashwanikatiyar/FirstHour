@@ -1,6 +1,7 @@
 package service_test
 
 import (
+	"context"
 	"io"
 	"log/slog"
 	"testing"
@@ -326,6 +327,59 @@ func TestSearchersStartWithUsualPlaces(t *testing.T) {
 		f.must(f.store.SaveSearch(t.Context(), domain.Search{ID: "srch_2", Landmarks: []domain.Landmark{{Name: "the park", Usual: true}}}))
 		if got := handle(offer("eve")); got != "" {
 			t.Errorf("%q, although the person was found", got)
+		}
+	})
+}
+
+// line is a phone account that may or may not be able to call the family.
+type line struct {
+	ready     bool
+	cancelled int
+}
+
+func (l *line) PrepareFamily(context.Context, domain.CallID, domain.Search) (bool, error) {
+	return l.ready, nil
+}
+func (l *line) CancelFamily(context.Context, domain.CallID) error { l.cancelled++; return nil }
+
+func TestTheFamilyIsConnectedWithOneFinderAtATime(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		f := setUp(t)
+		phone := &line{}
+		families := service.NewFamilyService(slog.New(slog.NewTextHandler(io.Discard, nil)), f.store, phone, f.bus, time.Minute)
+		handle := func(payload event.Payload) (offered []domain.Redirect) {
+			f.must(families.Handle(t.Context(), event.Event{SearchID: "srch_1", Payload: payload}))
+			for e, more := f.next(); more; e, more = f.next() {
+				if p, ok := e.Payload.(event.RedirectOrdered); ok && p.Redirect.News == domain.NewsFamily {
+					offered = append(offered, p.Redirect)
+				}
+			}
+			return offered
+		}
+		coached := func(id domain.CallID) event.Payload {
+			return event.RedirectSpoken{Redirect: domain.Redirect{SearchID: "srch_1", CallID: id, News: domain.NewsCoach}}
+		}
+		if got := handle(coached("ana")); len(got) != 0 {
+			t.Fatal("a family was offered although the search has none")
+		}
+		search, err := f.store.Search(t.Context(), "srch_1")
+		f.must(err)
+		search.Family = &domain.Relative{Name: "Grace"}
+		f.must(f.store.SaveSearch(t.Context(), search))
+		if got := handle(coached("ana")); len(got) != 0 {
+			t.Fatal("a family was offered although nobody could call them")
+		}
+		phone.ready = true
+		first := handle(coached("ana"))
+		if len(first) != 1 || first[0].CallID != "ana" {
+			t.Fatalf("offered %+v, want Ana to be connected", first)
+		}
+		if got := handle(coached("ben")); len(got) != 0 {
+			t.Error("a second finder was promised the same relative")
+		}
+		handle(event.RedirectUndelivered{Redirect: first[0]}) // Ana has hung up
+		if got := handle(coached("ben")); len(got) != 1 || phone.cancelled != 1 {
+			t.Errorf("offered %+v after %d cancelled calls, want Ben after 1", got, phone.cancelled)
 		}
 	})
 }

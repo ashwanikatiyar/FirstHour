@@ -21,6 +21,9 @@ const (
 	voiceDelay = 300 * time.Millisecond
 	wordTime   = 330 * time.Millisecond
 	answerGap  = 400 * time.Millisecond
+
+	// familyAnswers is how long a simulated relative takes to pick up.
+	familyAnswers = 3 * time.Second
 )
 
 // performance is a group of simulated people taking part in one search.
@@ -116,6 +119,12 @@ func (p *performance) call(ctx context.Context, person *player) {
 	<-ended
 	closeLine()
 	background.Wait()
+	if live.HandedOver() && pause(ctx, familyAnswers) {
+		joined := event.FamilyJoined{CallID: person.callID, Name: p.search.Family.Name}
+		if err := p.engine.Events().Publish(ctx, p.search.ID, joined); err != nil {
+			p.log.WarnContext(ctx, "could not bring in the family", slog.Any(constants.LogKeyError, err))
+		}
+	}
 }
 
 // speak says each line when its time comes, then waits for the end.

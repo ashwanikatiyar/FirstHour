@@ -23,6 +23,7 @@ type Store struct {
 	calls     map[domain.CallID]domain.Call
 	usage     map[domain.CallID]domain.Usage
 	drills    map[domain.SearchID]domain.Drill
+	families  map[domain.SearchID]bool // whose family is being connected
 }
 
 type scored struct {
@@ -34,6 +35,7 @@ var (
 	_ service.SightingStore = (*Store)(nil)
 	_ service.RedirectStore = (*Store)(nil)
 	_ service.RosterStore   = (*Store)(nil)
+	_ service.FamilyStore   = (*Store)(nil)
 	_ service.DrillStore    = (*Store)(nil)
 	_ service.CallStore     = (*Store)(nil)
 	_ service.UsageStore    = (*Store)(nil)
@@ -47,6 +49,7 @@ func NewStore() *Store {
 		calls:     make(map[domain.CallID]domain.Call),
 		usage:     make(map[domain.CallID]domain.Usage),
 		drills:    make(map[domain.SearchID]domain.Drill),
+		families:  make(map[domain.SearchID]bool),
 	}
 }
 
@@ -92,6 +95,7 @@ func (s *Store) DeleteSearch(_ context.Context, id domain.SearchID) error {
 	delete(s.searches, id)
 	delete(s.searchers, id)
 	delete(s.drills, id)
+	delete(s.families, id)
 	maps.DeleteFunc(s.calls, func(_ domain.CallID, call domain.Call) bool { return call.SearchID == id })
 	s.sightings = slices.DeleteFunc(s.sightings, func(saved scored) bool { return saved.sighting.SearchID == id })
 	s.redirects = slices.DeleteFunc(s.redirects, func(redirect domain.Redirect) bool { return redirect.SearchID == id })
@@ -323,6 +327,23 @@ func (s *Store) redirectsWhere(match func(domain.Redirect) bool) []domain.Redire
 		}
 	}
 	return found
+}
+
+// ClaimFamily returns false if somebody is already being connected.
+func (s *Store) ClaimFamily(_ context.Context, id domain.SearchID) (bool, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	first := !s.families[id]
+	s.families[id] = true
+	return first, nil
+}
+
+// ReleaseFamily lets another finder be connected.
+func (s *Store) ReleaseFamily(_ context.Context, id domain.SearchID) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	delete(s.families, id)
+	return nil
 }
 
 // Reserve sets minutes aside for a call, unless that would pass a limit.

@@ -64,6 +64,7 @@ type Session struct {
 	quietSince time.Time // when somebody last spoke
 	asked      bool      // the agent has asked if anyone is there
 	leaving    bool      // the agent is saying goodbye
+	handedOver bool      // the family takes over from here
 }
 
 // spoken is something for the agent to say. Translation is the same in English,
@@ -98,6 +99,10 @@ func New(callID domain.CallID, person domain.Caller, search domain.Search, speak
 
 // CallID identifies the call.
 func (s *Session) CallID() domain.CallID { return s.callID }
+
+// HandedOver reports whether the call must now be connected with the family. Ask
+// only after Run.
+func (s *Session) HandedOver() bool { return s.handedOver }
 
 // Notify tells the session what happened on the line. It never waits, and it
 // fails once the call is over.
@@ -151,6 +156,9 @@ func (s *Session) Run(ctx context.Context) error {
 					return err
 				}
 				s.showSpeaker(ctx)
+				if s.handedOver {
+					return nil
+				}
 			}
 		}
 		if s.leaving && (!s.agent.active || !time.Now().Before(s.leaveAt.Add(s.Timing.GoodbyeTime))) {
@@ -229,6 +237,9 @@ func (s *Session) speakPending(ctx context.Context) error {
 	s.current.attempts++
 	s.current.startedAt = time.Now()
 	words := s.phrase(func(language domain.Language) string {
+		if s.current.redirect.News == domain.NewsFamily && s.search.Family != nil {
+			return s.Phrasebooks(language).Family(s.search.Subject.In(language), s.search.Family.Name)
+		}
 		return s.Phrasebooks(language).Redirect(s.search.Subject.In(language), s.current.redirect.News, s.search.PlaceIn(language, s.current.redirect.Place))
 	})
 	s.current.text = words.text
@@ -492,6 +503,7 @@ func (s *Session) delivered(ctx context.Context, d *delivery) {
 	if d.redirect.News.Sends() {
 		s.lastHeard = &d.redirect
 	}
+	s.handedOver = d.redirect.News == domain.NewsFamily
 	s.publish(ctx, event.RedirectSpoken{Redirect: d.redirect, StartedAt: d.startedAt, FinishedAt: time.Now()})
 }
 

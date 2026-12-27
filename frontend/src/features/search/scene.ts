@@ -17,8 +17,8 @@ export function toScene(state: SearchState): MapScene {
 
   return {
     landmarks: state.landmarks,
-    people: calls.flatMap(({ id, name, position, searching, ended }) =>
-      position && !ended ? [{ id, name, point: position, searching }] : [],
+    people: calls.flatMap(({ id, name, position, searching, ended, family }) =>
+      position && (!ended || family) ? [{ id, name, point: position, searching }] : [],
     ),
     lastKnown: subject && {
       label: state.found ? `${subject.name} is here` : `${subject.name} was last seen here`,

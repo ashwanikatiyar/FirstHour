@@ -42,6 +42,9 @@ func New(log *slog.Logger, h Handlers) http.Handler {
 			constants.RouteVoiceCode:    h.Twilio.Code,
 			constants.RouteVoiceEnded:   h.Twilio.Ended,
 			constants.RouteVoiceStatus:  h.Twilio.Status,
+			constants.RouteVoiceFamily:  h.Twilio.FamilyGreeting,
+			constants.RouteFamilyJoined: h.Twilio.FamilyJoined,
+			constants.RouteFamilyEnded:  h.Twilio.FamilyEnded,
 			constants.RouteRelay:        h.Twilio.Relay,
 		} {
 			mux.Handle(pattern, h.TwilioOnly(handle))

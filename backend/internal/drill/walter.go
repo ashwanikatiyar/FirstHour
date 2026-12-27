@@ -19,6 +19,9 @@ const (
 	Church  domain.LandmarkID = "church"
 )
 
+// Relative is the name of Walter's daughter.
+const Relative = "Grace"
+
 const (
 	missingFor      = 20 * time.Minute
 	metersPerDegree = 111_195 // of latitude
@@ -77,6 +80,7 @@ func Walter(now time.Time) domain.Search {
 			{ID: School, Name: "the school", Point: SchoolAt, Translations: in("la escuela", "स्कूल")},
 			{ID: Church, Name: "the church", Point: ChurchAt, Usual: true, Translations: in("la iglesia", "गिरजाघर")},
 		},
+		Family:    &domain.Relative{Name: Relative},
 		IsDrill:   true,
 		StartedAt: now,
 	}

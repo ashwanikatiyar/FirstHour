@@ -27,6 +27,7 @@ const (
 	RelayEvents            = "speaker-events tokens-played"
 	RelayParameterCallID   = "callId"
 	RelaySessionFailed     = "failed"
+	RelayHandoffFamily     = "family"
 )
 
 // Languages of a call, as Twilio names them.

@@ -40,8 +40,16 @@ type Search struct {
 	// Landmarks are the places callers can name. A report only counts once it is
 	// tied to one of them, so the AI never has to invent a location.
 	Landmarks []Landmark
+	// Family is who to connect the finder with. It may be missing.
+	Family    *Relative
 	IsDrill   bool
 	StartedAt time.Time
+}
+
+// Relative is the family's contact.
+type Relative struct {
+	Name  string
+	Phone PhoneNumber // not set for simulated families
 }
 
 // Landmark is a place everyone nearby knows.
@@ -84,6 +92,7 @@ const (
 	NewsConfirmed News = "confirmed" // the person is there
 	NewsThanks    News = "thanks"    // the caller was right to report it
 	NewsCoach     News = "coach"     // the caller found the person: how to stay with them
+	NewsFamily    News = "family"    // the caller will now be connected with the family
 )
 
 // weight decides which news goes first when a call can only hear one thing.
@@ -93,7 +102,7 @@ func (n News) weight() int {
 		return 0
 	case NewsCheck:
 		return 1
-	case NewsConfirmed, NewsThanks, NewsCoach:
+	case NewsConfirmed, NewsThanks, NewsCoach, NewsFamily:
 	}
 	return 2
 }

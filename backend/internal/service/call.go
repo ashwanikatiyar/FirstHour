@@ -9,6 +9,7 @@ import (
 
 	"github.com/ashwanikatiyar/FirstHour/backend/internal/constants"
 	"github.com/ashwanikatiyar/FirstHour/backend/internal/domain"
+	"github.com/ashwanikatiyar/FirstHour/backend/internal/event"
 	"github.com/ashwanikatiyar/FirstHour/backend/internal/shared/apperror"
 	"github.com/ashwanikatiyar/FirstHour/backend/internal/shared/id"
 )
@@ -39,6 +40,7 @@ type CallService struct {
 	dialer Dialer
 	budget *BudgetService
 	alias  Aliaser
+	events event.Publisher
 	// neighbors are the only numbers that may ever be dialed.
 	neighbors []domain.PhoneNumber
 
@@ -50,9 +52,9 @@ type CallService struct {
 
 // NewCallService builds the service. Every number in neighbors must have agreed
 // to be called.
-func NewCallService(log *slog.Logger, store CallStore, drills *DrillService, dialer Dialer, budget *BudgetService, alias Aliaser, neighbors []domain.PhoneNumber) *CallService {
+func NewCallService(log *slog.Logger, store CallStore, drills *DrillService, dialer Dialer, budget *BudgetService, alias Aliaser, events event.Publisher, neighbors []domain.PhoneNumber) *CallService {
 	return &CallService{
-		log: log, store: store, drills: drills, dialer: dialer, budget: budget, alias: alias, neighbors: neighbors,
+		log: log, store: store, drills: drills, dialer: dialer, budget: budget, alias: alias, events: events, neighbors: neighbors,
 		stop: make(chan struct{}),
 	}
 }

@@ -30,6 +30,7 @@ type phrases struct{}
 func (phrases) Opening(domain.Subject, bool) string                 { return openingText }
 func (phrases) Redirect(domain.Subject, domain.News, string) string { return redirectText }
 func (phrases) StillThere() string                                  { return "still there?" }
+func (phrases) Family(domain.Subject, string) string                { return "" }
 func (phrases) Goodbye() string                                     { return "goodbye" }
 func (phrases) DidNotCatch() string                                 { return "Sorry?" }
 

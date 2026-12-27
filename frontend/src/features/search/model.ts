@@ -8,9 +8,10 @@ export type Verdict = "rejected" | "not_found" | "stored" | "check" | "confirmed
 
 /**
  * What the agent passes on: a usual place to look at, one report to check, the
- * person was found, thanks to a witness, or how to stay with the person.
+ * person was found, thanks to a witness, how to stay with the person, or that the
+ * family will join.
  */
-export type News = "look" | "check" | "confirmed" | "thanks" | "coach";
+export type News = "look" | "check" | "confirmed" | "thanks" | "coach" | "family";
 
 export interface Line {
   sequence: number;
@@ -31,6 +32,8 @@ export interface Call {
   speaker: Speaker;
   lines: Line[];
   ended: boolean;
+  /** The relative who is talking to them, now that the agent has left. */
+  family?: string;
 }
 
 export interface Sighting {
@@ -156,6 +159,8 @@ function apply(state: SearchState, event: EventDto): SearchState {
       return withRedirect(state, event.payload, "heard");
     case "redirect.undelivered":
       return withRedirect(state, event.payload, "missed");
+    case "family.joined":
+      return withCall(state, event.payload.call_id, (call) => ({ ...call, family: event.payload.name }));
     case "sighting.reported":
     case "place.empty":
     case "search.closed":
@@ -211,7 +216,7 @@ export function linksOf(state: SearchState): Link[] {
   const links = new Map<string, Link>();
   for (const redirect of state.redirects) {
     const source = state.sightings.find(({ id }) => id === redirect.sightingId);
-    if (source && source.callId !== redirect.callId && redirect.state !== "missed") {
+    if (source && isFromAnotherCall(redirect) && redirect.state !== "missed") {
       links.set(redirect.callId, { id: redirect.id, from: source.callId, to: redirect.callId, state: redirect.state });
     }
   }
@@ -219,7 +224,7 @@ export function linksOf(state: SearchState): Link[] {
 }
 
 /** Whether this began on another call, unlike a usual place or advice. */
-const isFromAnotherCall = ({ news }: Pick<Redirect, "news">) => news !== "look" && news !== "coach";
+const isFromAnotherCall = ({ news }: Pick<Redirect, "news">) => news === "check" || news === "confirmed" || news === "thanks";
 
 /** The news from another call that this one is still waiting to hear. */
 export function waitingFor(state: SearchState, callId: string): Redirect | undefined {

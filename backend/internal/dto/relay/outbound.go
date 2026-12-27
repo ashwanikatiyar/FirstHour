@@ -26,5 +26,6 @@ type End struct {
 	HandoffData string `json:"handoffData,omitempty"`
 }
 
-// NewEnd returns the message that ends the agent's part of a call.
-func NewEnd() End { return End{Type: constants.RelayTypeEnd} }
+// NewEnd returns the message that ends the agent's part of a call. Handoff says
+// what should happen next, or is empty.
+func NewEnd(handoff string) End { return End{Type: constants.RelayTypeEnd, HandoffData: handoff} }

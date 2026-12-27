@@ -74,6 +74,9 @@ type Twilio struct {
 	// Neighbors are the only numbers that may be dialed. Each owner must have
 	// agreed to be called.
 	Neighbors []domain.PhoneNumber
+	// Family is connected with whoever finds the person in a drill. Its owner
+	// must have agreed too.
+	Family domain.PhoneNumber
 }
 
 // Database holds the settings of the permanent record. Without an address,
@@ -134,6 +137,7 @@ func Load(lookup Lookup) (Config, error) {
 			AuthToken:  NewSecret(r.text(constants.EnvTwilioAuthToken, "")),
 			From:       r.phoneNumber(constants.EnvTwilioPhoneNumber),
 			Neighbors:  r.phoneNumbers(constants.EnvCallNeighbors),
+			Family:     r.phoneNumber(constants.EnvCallFamily),
 		},
 	}
 	cfg.AI = AI{

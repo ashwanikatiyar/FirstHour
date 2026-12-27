@@ -27,10 +27,11 @@ func (p phrases) in(text string) string {
 	return string(p.language) + ": " + text
 }
 
-func (p phrases) Opening(domain.Subject, bool) string { return p.in("opening") }
-func (p phrases) DidNotCatch() string                 { return p.in("did not catch") }
-func (p phrases) StillThere() string                  { return p.in("still there?") }
-func (p phrases) Goodbye() string                     { return p.in("goodbye") }
+func (p phrases) Opening(domain.Subject, bool) string  { return p.in("opening") }
+func (p phrases) DidNotCatch() string                  { return p.in("did not catch") }
+func (p phrases) StillThere() string                   { return p.in("still there?") }
+func (p phrases) Family(domain.Subject, string) string { return p.in("meet the family") }
+func (p phrases) Goodbye() string                      { return p.in("goodbye") }
 func (p phrases) Redirect(_ domain.Subject, _ domain.News, place string) string {
 	return p.in("go to " + place)
 }
@@ -85,7 +86,7 @@ func startCall(t *testing.T) *call {
 	bus := event.NewMemoryBus(log, 100)
 	t.Cleanup(bus.Close)
 	c := &call{t: t, done: make(chan error, 1), events: bus.Subscribe("test").Events()}
-	c.session = session.New("call_1", domain.Caller{}, domain.Search{ID: "srch_1"}, c, session.Dependencies{
+	c.session = session.New("call_1", domain.Caller{}, domain.Search{ID: "srch_1", Family: &domain.Relative{Name: "Grace"}}, c, session.Dependencies{
 		Log: log, Events: bus, Understander: understander{}, Phrasebooks: func(language domain.Language) session.Phrasebook { return phrases{language} },
 		Timing: session.Timing{
 			UnderstandTimeout: 3 * time.Second, StuckAfter: 20 * time.Second, RedirectAttempts: 2, HeardRatio: 0.8,
@@ -572,5 +573,21 @@ func TestTheAgentFollowsTheCallersLanguage(t *testing.T) {
 		speak("sorry I meant English", "en")
 		redirect("go to park")
 		c.hangUp()
+	})
+}
+
+func TestTheCallIsHandedOverOnceTheFamilyWasAnnounced(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		c := afterOpening(t)
+		f := domain.Redirect{Place: "park", News: domain.NewsFamily, ExpiresAt: time.Now().Add(time.Minute)}
+		if err := c.session.Deliver(f); err != nil {
+			t.Fatal(err)
+		}
+		synctest.Wait()
+		c.expectSaid("meet the family")
+		c.notify(session.AgentStartedSpeaking{}, session.AgentFinishedSpeaking{})
+		if err := <-c.done; err != nil || !c.session.HandedOver() {
+			t.Errorf("Run() = %v, handed over: %v; want the agent to leave", err, c.session.HandedOver())
+		}
 	})
 }

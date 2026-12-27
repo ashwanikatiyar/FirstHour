@@ -22,6 +22,7 @@ type Store interface {
 	service.SightingStore
 	service.RedirectStore
 	service.RosterStore
+	service.FamilyStore
 }
 
 // Engine runs searches.
@@ -31,7 +32,8 @@ type Engine struct {
 	store     Store
 	bus       *event.MemoryBus
 	registry  *session.Registry
-	journal   service.Journal // nil when nothing is kept
+	journal   service.Journal    // nil when nothing is kept
+	family    service.FamilyLine // nil when every call is simulated
 	cleaners  sync.WaitGroup
 	consumers sync.WaitGroup
 	cancel    context.CancelFunc
@@ -61,10 +63,12 @@ func (e *Engine) Start(ctx context.Context) {
 	sightings := service.NewSightingService(e.log, e.store, e.bus, scoringRules(e.cfg.Search))
 	redirects := service.NewRedirectService(e.log, e.store, e.bus, e.cfg.Search.RedirectLifetime)
 	roster := service.NewRosterService(e.store)
+	family := service.NewFamilyService(e.log, e.store, e.family, e.bus, e.cfg.Search.RedirectLifetime)
 
 	e.consume(ctx, constants.EventConsumerSighting, sightings.Handle, event.TypeSightingReported, event.TypePlaceEmpty)
 	e.consume(ctx, constants.EventConsumerRedirect, redirects.Handle, event.TypeSearcherAvailable, event.TypeSightingScored, event.TypePlaceEmpty, event.TypeRedirectUndelivered)
 	e.consume(ctx, constants.EventConsumerRoster, roster.Handle, event.TypeCallEnded)
+	e.consume(ctx, constants.EventConsumerFamily, family.Handle, event.TypeRedirectSpoken, event.TypeRedirectUndelivered)
 	if e.journal != nil {
 		journal := service.NewJournalService(e.log, e.journal, constants.JournalKeepDrills)
 		e.consume(ctx, constants.EventConsumerJournal, journal.Handle)
@@ -80,6 +84,9 @@ func (e *Engine) consume(ctx context.Context, name string, handle event.Handle, 
 	subscription := e.bus.Subscribe(name, types...)
 	e.consumers.Go(func() { event.Consume(ctx, e.log, subscription, handle) })
 }
+
+// ConnectFamily uses line to connect finders with families. Call it before Start.
+func (e *Engine) ConnectFamily(line service.FamilyLine) { e.family = line }
 
 // Keep records everything that happens in a journal. Call it before Start.
 func (e *Engine) Keep(journal service.Journal) { e.journal = journal }

@@ -25,6 +25,7 @@ type Book struct {
 	thanks        string
 	coachApproach string
 	coachStay     string
+	family        string
 
 	stillThere  string
 	goodbye     string
@@ -65,9 +66,14 @@ func (b Book) Redirect(subject domain.Subject, news domain.News, place string) s
 		return b.fill(b.thanks, subject.Name, place)
 	case domain.NewsCoach:
 		return join(b.fill(b.coachApproach, subject.Name), subject.Calming, b.coachStay)
-	case domain.NewsCheck:
+	case domain.NewsCheck, domain.NewsFamily: // see Family
 	}
 	return b.fill(b.check, subject.Name, place)
+}
+
+// Family announces that the caller will be connected with a relative.
+func (b Book) Family(subject domain.Subject, relative string) string {
+	return b.fill(b.family, subject.Name, relative)
 }
 
 // StillThere asks a silent caller if they are on the line.

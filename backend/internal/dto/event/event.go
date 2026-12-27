@@ -90,6 +90,12 @@ type (
 		Assessment *Score    `json:"assessment,omitempty"`
 	}
 
+	// Family says that a relative has joined a call.
+	Family struct {
+		CallID string `json:"call_id"`
+		Name   string `json:"name"`
+	}
+
 	// PlaceEmpty says that a searcher found nobody.
 	PlaceEmpty struct {
 		CallID string `json:"call_id"`
@@ -125,7 +131,7 @@ type (
 		SightingID string `json:"sighting_id"`
 		CallID     string `json:"call_id"`
 		Place      Place  `json:"place"`
-		// News is look, check, confirmed, thanks or coach.
+		// News is look, check, confirmed, thanks, coach or family.
 		News string `json:"news"`
 		// WaitedMS is how long the redirect waited before it was spoken.
 		WaitedMS int64 `json:"waited_ms,omitempty"`

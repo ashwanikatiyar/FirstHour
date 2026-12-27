@@ -12,6 +12,7 @@ var english = Book{
 	thanks:        "One moment, I have good news. A searcher has just found %[1]s at %[2]s, where you said. Thank you. Your call made the difference.",
 	coachApproach: "If you can see %[1]s now, walk up slowly from the front and say your name.",
 	coachStay:     "Please stay close, without holding on, and call 911 if anyone is hurt.",
+	family:        "Now I'll connect you with %[2]s, who is family to %[1]s, so that you can talk. Please stay on the line. I will leave the call, so it stays private.",
 
 	stillThere:  "Are you still there?",
 	goodbye:     "I have to go now. Thank you for helping. If someone is in danger, please call 911. Goodbye.",
@@ -31,6 +32,7 @@ var spanish = Book{
 	thanks:        "Un momento, tengo buenas noticias. Acaban de encontrar a %[1]s en %[2]s, donde usted dijo. Gracias. Su llamada marcó la diferencia.",
 	coachApproach: "Si puede ver a %[1]s ahora, acérquese despacio y de frente, y diga cómo se llama usted.",
 	coachStay:     "Quédese cerca, sin sujetar a nadie, y llame al 911 si hay alguien herido.",
+	family:        "Ahora le comunico con %[2]s, de la familia de %[1]s, para que puedan hablar. Quédese en la línea, por favor. Yo dejo la llamada, así que será privada.",
 
 	stillThere:  "¿Sigue ahí?",
 	goodbye:     "Tengo que irme. Gracias por ayudar. Si alguien está en peligro, llame al 911. Adiós.",
@@ -49,6 +51,7 @@ var hindi = Book{
 	thanks:        "एक मिनट, अच्छी ख़बर है। %[1]s का पता चल गया है, वहीं जहाँ आपने बताया था: %[2]s। धन्यवाद। आपके फ़ोन से बहुत मदद मिली।",
 	coachApproach: "अगर %[1]s अभी आपके सामने हैं, तो सामने से धीरे-धीरे पास जाएँ और अपना नाम बताएँ।",
 	coachStay:     "कृपया उनके पास रहें, पर उन्हें पकड़ें नहीं। किसी को चोट लगी हो तो 911 पर फ़ोन करें।",
+	family:        "अब %[1]s के परिवार से %[2]s को जोड़ा जा रहा है, ताकि आप बात कर सकें। कृपया लाइन पर बने रहें। इसके बाद यह बातचीत निजी रहेगी।",
 
 	stillThere:  "क्या आप अभी भी लाइन पर हैं?",
 	goodbye:     "अब मुझे जाना होगा। मदद के लिए धन्यवाद। अगर कोई ख़तरे में है, तो कृपया 911 पर फ़ोन करें। नमस्ते।",

@@ -13,6 +13,7 @@ import (
 	"github.com/ashwanikatiyar/FirstHour/backend/internal/domain"
 	dto "github.com/ashwanikatiyar/FirstHour/backend/internal/dto/twilio"
 	"github.com/ashwanikatiyar/FirstHour/backend/internal/dto/twiml"
+	"github.com/ashwanikatiyar/FirstHour/backend/internal/service"
 	"github.com/ashwanikatiyar/FirstHour/backend/internal/shared/apperror"
 	"github.com/ashwanikatiyar/FirstHour/backend/internal/shared/httpx"
 	"github.com/ashwanikatiyar/FirstHour/backend/internal/shared/logger"
@@ -30,10 +31,19 @@ type CallFinisher interface {
 	Finished(ctx context.Context, providerID string, lasted time.Duration) error
 }
 
+// FamilyConnector brings a relative into a finder's call.
+type FamilyConnector interface {
+	CallFamily(ctx context.Context, providerID string) (service.FamilyCall, error)
+	FamilySearch(ctx context.Context, providerID string) (domain.Search, error)
+	FamilyJoined(ctx context.Context, providerID string) error
+	FamilyLeft(ctx context.Context, providerID string, lasted time.Duration) (talked bool, err error)
+}
+
 // PhoneCalls is what the handler asks of the call service.
 type PhoneCalls interface {
 	CallAnswerer
 	CallFinisher
+	FamilyConnector
 }
 
 // LineRunner holds a conversation on an open relay socket.
@@ -47,6 +57,10 @@ type Announcements struct {
 	WrongCode string
 	Closed    string // calls are switched off, or today's minutes are used up
 	Broken    string // something went wrong
+	// FamilyMissed is for a finder whose family contact did not answer.
+	FamilyMissed string
+	// FamilyGreeting is for the relative, before they are connected.
+	FamilyGreeting func(domain.Search) string
 }
 
 // TwilioSettings are the fixed facts the handler needs.
@@ -54,7 +68,10 @@ type TwilioSettings struct {
 	AccountSID string
 	Agent      twiml.Agent
 	CodeURL    string
-	Words      Announcements
+	Family     twiml.Relative
+	// FamilyJoinedURL is called once a relative has pressed a key.
+	FamilyJoinedURL string
+	Words           Announcements
 }
 
 // Twilio answers Twilio's requests about calls. Every route must sit behind the
@@ -131,12 +148,67 @@ func (h *Twilio) Ended(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if webhook.SessionStatus == constants.RelaySessionFailed {
+	// Some failures in the middle of a call are reported only by their code.
+	if webhook.SessionStatus == constants.RelaySessionFailed || webhook.ErrorCode != "" {
 		h.log.ErrorContext(r.Context(), "the relay failed during a call", slog.String("code", webhook.ErrorCode))
 		h.instruct(w, r, twiml.Goodbye(h.settings.Words.Broken))
 		return
 	}
+	if webhook.HandoffData == constants.RelayHandoffFamily {
+		family, err := h.calls.CallFamily(r.Context(), webhook.CallSID)
+		if err != nil {
+			h.log.ErrorContext(r.Context(), "could not call the family", slog.Any(constants.LogKeyError, err))
+			h.instruct(w, r, twiml.Goodbye(h.settings.Words.FamilyMissed))
+			return
+		}
+		h.instruct(w, r, h.settings.Family.Call(family.To.E164(), family.MaxLength))
+		return
+	}
 	h.instruct(w, r, twiml.Goodbye(""))
+}
+
+// FamilyGreeting tells a relative who has picked up what this is about. They are
+// connected only if they press a key, which voicemail cannot do.
+func (h *Twilio) FamilyGreeting(w http.ResponseWriter, r *http.Request) {
+	webhook, ok := h.decode(w, r)
+	if !ok {
+		return
+	}
+	search, err := h.calls.FamilySearch(r.Context(), webhook.ParentCallSID)
+	if err != nil {
+		h.turnAway(w, r, err)
+		return
+	}
+	h.instruct(w, r, twiml.AskForKey(h.settings.Words.FamilyGreeting(search), h.settings.FamilyJoinedURL))
+}
+
+// FamilyJoined runs when they have pressed it.
+func (h *Twilio) FamilyJoined(w http.ResponseWriter, r *http.Request) {
+	webhook, ok := h.decode(w, r)
+	if !ok {
+		return
+	}
+	if err := h.calls.FamilyJoined(r.Context(), webhook.ParentCallSID); err != nil {
+		h.log.ErrorContext(r.Context(), "could not record that the family joined", slog.Any(constants.LogKeyError, err))
+	}
+	h.instruct(w, r, twiml.Continue()) // they talk even if the page never shows it
+}
+
+// FamilyEnded runs when the family has hung up, or could not be reached.
+func (h *Twilio) FamilyEnded(w http.ResponseWriter, r *http.Request) {
+	webhook, ok := h.decode(w, r)
+	if !ok {
+		return
+	}
+	talked, err := h.calls.FamilyLeft(r.Context(), webhook.CallSID, webhook.DialCallDuration)
+	if err != nil {
+		h.log.ErrorContext(r.Context(), "could not record the family's minutes", slog.Any(constants.LogKeyError, err))
+	}
+	if talked {
+		h.instruct(w, r, twiml.Goodbye(""))
+		return
+	}
+	h.instruct(w, r, twiml.Goodbye(h.settings.Words.FamilyMissed))
 }
 
 // Status runs when a call is completely over, or was never answered.

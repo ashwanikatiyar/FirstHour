@@ -9,9 +9,11 @@ import (
 	"net"
 	"net/http"
 	"strconv"
+	"time"
 
 	"github.com/ashwanikatiyar/FirstHour/backend/internal/config"
 	"github.com/ashwanikatiyar/FirstHour/backend/internal/constants"
+	"github.com/ashwanikatiyar/FirstHour/backend/internal/domain"
 	"github.com/ashwanikatiyar/FirstHour/backend/internal/drill"
 	"github.com/ashwanikatiyar/FirstHour/backend/internal/engine"
 	"github.com/ashwanikatiyar/FirstHour/backend/internal/handler"
@@ -69,7 +71,7 @@ func New(cfg config.Config, log *slog.Logger, changes ...Option) (*App, error) {
 	app.story = timeline
 	app.engine.React(constants.EventConsumerTimeline, timeline.Handle)
 	app.stage = simulation.NewStage(log, app.engine)
-	app.drills = service.NewDrillService(log, store, app.engine.Events(), drill.Walter, service.DrillLimits{
+	app.drills = service.NewDrillService(log, store, app.engine.Events(), practice(cfg.Twilio.Family), service.DrillLimits{
 		OpenFor: constants.DrillOpenFor, KeepFor: constants.DrillKeepFor, Most: constants.DrillMost,
 	})
 
@@ -90,6 +92,16 @@ func New(cfg config.Config, log *slog.Logger, changes ...Option) (*App, error) {
 	}
 	app.router = route.New(log, handlers)
 	return app, nil
+}
+
+// practice describes each new drill. Family is the phone of whoever plays the
+// relative, if anyone does.
+func practice(family domain.PhoneNumber) func(time.Time) domain.Search {
+	return func(now time.Time) domain.Search {
+		search := drill.Walter(now)
+		search.Family.Phone = family
+		return search
+	}
 }
 
 // Run serves requests until ctx ends, then lets requests in progress finish.

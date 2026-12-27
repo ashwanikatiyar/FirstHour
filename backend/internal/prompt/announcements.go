@@ -1,5 +1,7 @@
 package prompt
 
+import "github.com/ashwanikatiyar/FirstHour/backend/internal/domain"
+
 // Announcements are read by the phone company's own voice, before the agent
 // joins a call or when it cannot.
 const (
@@ -11,4 +13,16 @@ const (
 	Closed = "Thank you for calling FirstHour. The demo line is resting right now. If someone is missing or in danger, please hang up and call 911."
 	// Broken is for callers when the agent cannot go on.
 	Broken = "I'm sorry, FirstHour has a technical problem and has to go. If someone is in danger, please call 911."
+	// FamilyMissed is for a finder whose call to the family did not work.
+	FamilyMissed = "The family did not answer. Please stay close if you can, and call 911 if anyone needs help. Thank you for everything you did."
 )
+
+// FamilyGreeting is the first thing a relative hears. They press a key to be
+// connected, so that voicemail is never put through.
+func FamilyGreeting(search domain.Search) string {
+	greeting := "Hello, this is FirstHour, an AI assistant. "
+	if search.IsDrill {
+		greeting += "This is only a practice drill. "
+	}
+	return greeting + "A neighbor is with " + search.Subject.Name + " right now. Press any key to talk to them."
+}

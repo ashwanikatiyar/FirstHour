@@ -91,11 +91,15 @@ func (n *narrator) moment(payload event.Payload) Moment {
 			return Moment{What: "thank " + n.names[p.Redirect.CallID]}
 		case domain.NewsCoach:
 			return Moment{What: fmt.Sprintf("tell %s how to stay with the person", n.names[p.Redirect.CallID])}
+		case domain.NewsFamily:
+			return Moment{What: fmt.Sprintf("connect %s with the family", n.names[p.Redirect.CallID])}
 		case domain.NewsLook, domain.NewsCheck, domain.NewsConfirmed:
 		}
 		return Moment{What: fmt.Sprintf("send %s to %s", n.names[p.Redirect.CallID], p.Redirect.Place)}
 	case event.RedirectSpoken:
 		return Moment{What: n.names[p.Redirect.CallID] + " heard the redirect"}
+	case event.FamilyJoined:
+		return Moment{What: fmt.Sprintf("%s is talking to %s, and the agent has left", p.Name, n.names[p.CallID])}
 	case event.RedirectUndelivered:
 		return Moment{What: fmt.Sprintf("%s did not hear the redirect: %s", n.names[p.Redirect.CallID], p.Reason)}
 	}

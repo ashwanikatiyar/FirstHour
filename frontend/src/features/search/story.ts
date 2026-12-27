@@ -45,13 +45,17 @@ export function describe(state: SearchState, event: EventDto): Told | undefined 
     case "redirect.spoken": {
       const waited = Math.round((event.payload.waited_ms ?? 0) / 1000);
       const name = nameOf(state, event.payload.call_id);
-      if (event.payload.news === "look") return undefined;
+      if (event.payload.news === "look" || event.payload.news === "family") return undefined;
       if (event.payload.news === "coach") return news(`${name} knows how to stay with ${subject}.`);
       return news(
         waited >= 2
           ? `${name} knows. The agent held the news for ${waited} seconds so nobody was cut off.`
           : `${name} knows.`,
       );
+    }
+    case "family.joined": {
+      const { call_id: callId, name } = event.payload;
+      return news(`${name}, who is family, is talking to ${nameOf(state, callId)}. The agent has left that call, so it is private.`);
     }
     case "line.spoken":
       return event.payload.by_agent ? describeTelling(state, event.payload.call_id, inEnglish(event.payload)) : undefined;
@@ -89,6 +93,7 @@ function describeOrder(state: SearchState, subject: string, { call_id: callId, p
   const name = nameOf(state, callId);
   if (kind === "look") return plain(`${subject} often goes to ${place.name}, so ${name} is asked to look there first.`);
   if (kind === "coach") return news(`${name} will hear how to stay with ${subject}.`);
+  if (kind === "family") return news(`${name} will be connected with the family.`);
   if (call?.speaker === "caller") return news(`${name} is still talking. The agent waits to pass on the news.`);
   if (kind === "thanks") return news(`${name} will hear that the report was right.`);
   return news(kind === "confirmed" ? `${name} will hear it next.` : `${name} is the nearest and will hear it next.`);

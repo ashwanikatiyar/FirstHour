@@ -61,7 +61,7 @@ func Everyone() Script {
 		Answer: scripted.Answer{Reply: "Thank you. Please stay on the line."},
 	}}
 	return Script{
-		Length: 75 * time.Second,
+		Length: 80 * time.Second,
 		Participants: []Participant{
 			{
 				Name: "Rosa", At: &drill.BakeryAt, Language: domain.Spanish,
