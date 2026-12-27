@@ -18,6 +18,9 @@ type (
 type Subject struct {
 	Name       string
 	Appearance string
+	// Calming tells a stranger, in a sentence or two, what puts the person at
+	// ease. The family writes it, and only someone who has found them hears it.
+	Calming string
 }
 
 // Observation is a place the person was known to be at a time.
@@ -60,11 +63,44 @@ type Redirect struct {
 	CallID     CallID
 	Place      string
 	Point      Point
-	// Confirmed is true when the person is known to be there, and false when
-	// the searcher is being asked to check.
-	Confirmed bool
-	// Thanks is true when this only tells a witness that they were right.
-	Thanks    bool
-	OrderedAt time.Time
-	ExpiresAt time.Time
+	News       News
+	OrderedAt  time.Time
+	ExpiresAt  time.Time
 }
+
+// News is what a redirect tells the caller about its place.
+type News string
+
+// Kinds of news.
+const (
+	NewsLook      News = "look"      // nobody has reported it, but the person often goes there
+	NewsCheck     News = "check"     // one report says the person may be there
+	NewsConfirmed News = "confirmed" // the person is there
+	NewsThanks    News = "thanks"    // the caller was right to report it
+	NewsCoach     News = "coach"     // the caller found the person: how to stay with them
+)
+
+// weight decides which news goes first when a call can only hear one thing.
+func (n News) weight() int {
+	switch n {
+	case NewsLook:
+		return 0
+	case NewsCheck:
+		return 1
+	case NewsConfirmed, NewsThanks, NewsCoach:
+	}
+	return 2
+}
+
+// Outranks reports whether this news matters more than the other.
+func (n News) Outranks(other News) bool { return n.weight() > other.weight() }
+
+// Certain reports whether the news is known to be true.
+func (n News) Certain() bool { return n.weight() == NewsConfirmed.weight() }
+
+// Interrupts reports whether the agent should stop its own words to say this. It
+// is only worth it if somebody would otherwise search in the wrong place.
+func (n News) Interrupts() bool { return n == NewsConfirmed }
+
+// Sends reports whether the caller is asked to go to the place.
+func (n News) Sends() bool { return n == NewsLook || n == NewsCheck || n == NewsConfirmed }

@@ -21,8 +21,7 @@ const redirect = z.object({
   sighting_id: z.string(),
   call_id: z.string(),
   place,
-  confirmed: z.boolean(),
-  thanks: z.boolean().default(false),
+  news: z.enum(["look", "check", "confirmed", "thanks", "coach"]),
   waited_ms: z.number().optional(),
   reason: z.string().optional(),
 });

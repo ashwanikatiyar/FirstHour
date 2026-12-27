@@ -120,9 +120,8 @@ type (
 		SightingID string `json:"sighting_id"`
 		CallID     string `json:"call_id"`
 		Place      Place  `json:"place"`
-		Confirmed  bool   `json:"confirmed"`
-		// Thanks is true when this only tells a witness that they were right.
-		Thanks bool `json:"thanks,omitempty"`
+		// News is look, check, confirmed, thanks or coach.
+		News string `json:"news"`
 		// WaitedMS is how long the redirect waited before it was spoken.
 		WaitedMS int64 `json:"waited_ms,omitempty"`
 		// Reason says why the searcher did not hear it.

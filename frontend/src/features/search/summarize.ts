@@ -8,9 +8,9 @@ export function summarize(state: SearchState): string[] {
 
   const points: string[] = [];
   const heard = state.redirects.filter((redirect) => redirect.state === "heard");
-  for (const { sightingId, callId, thanks, waitedMs } of heard) {
+  for (const { sightingId, callId, news, waitedMs } of heard) {
     const source = state.sightings.find(({ id }) => id === sightingId);
-    if (!source || thanks) continue;
+    if (!source || news === "thanks" || news === "coach") continue;
     const seconds = Math.round(waitedMs / 1000);
     const name = nameOf(state, callId);
     const held = seconds >= 2 ? ` The agent held it for ${seconds} seconds, until ${name} had finished talking.` : "";

@@ -86,8 +86,12 @@ func (n *narrator) moment(payload event.Payload) Moment {
 	case event.SightingNotFound:
 		return Moment{What: fmt.Sprintf("%s found nobody at %s", n.names[p.By], p.Sighting.Place)}
 	case event.RedirectOrdered:
-		if p.Redirect.Thanks {
+		switch p.Redirect.News {
+		case domain.NewsThanks:
 			return Moment{What: "thank " + n.names[p.Redirect.CallID]}
+		case domain.NewsCoach:
+			return Moment{What: fmt.Sprintf("tell %s how to stay with the person", n.names[p.Redirect.CallID])}
+		case domain.NewsLook, domain.NewsCheck, domain.NewsConfirmed:
 		}
 		return Moment{What: fmt.Sprintf("send %s to %s", n.names[p.Redirect.CallID], p.Redirect.Place)}
 	case event.RedirectSpoken:

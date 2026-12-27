@@ -98,7 +98,7 @@ func sightingToDTO(s domain.Sighting, assessment *domain.Assessment) dto.Sightin
 func redirectToDTO(r domain.Redirect) dto.Redirect {
 	return dto.Redirect{
 		ID: string(r.ID), SightingID: string(r.SightingID), CallID: string(r.CallID),
-		Place: placeToDTO(r.Place, r.Point), Confirmed: r.Confirmed, Thanks: r.Thanks,
+		Place: placeToDTO(r.Place, r.Point), News: string(r.News),
 	}
 }
 

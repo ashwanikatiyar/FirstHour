@@ -3,6 +3,8 @@ package prompt
 
 import (
 	"fmt"
+	"slices"
+	"strings"
 
 	"github.com/ashwanikatiyar/FirstHour/backend/internal/domain"
 )
@@ -27,6 +29,9 @@ const (
 
 	redirectThanks = "One moment, I have good news. A searcher has just found %s at %s, where you said. Thank you. Your call made the difference."
 
+	coachApproach = "If you can see %s now, walk up slowly from the front and say your name."
+	coachStay     = "Please stay close, without holding on, and call 911 if anyone is hurt."
+
 	didNotCatch = "Sorry, I missed that. Could you say it once more?"
 )
 
@@ -45,11 +50,14 @@ func (English) Opening(search domain.Search) string {
 // Redirect tells a searcher where to go. It names the place and nothing about
 // who reported it.
 func (English) Redirect(subject domain.Subject, redirect domain.Redirect) string {
-	if redirect.Thanks {
+	switch redirect.News {
+	case domain.NewsThanks:
 		return fmt.Sprintf(redirectThanks, subject.Name, redirect.Place)
-	}
-	if redirect.Confirmed {
+	case domain.NewsConfirmed:
 		return fmt.Sprintf(redirectConfirmed, subject.Name, redirect.Place)
+	case domain.NewsCoach:
+		return join(fmt.Sprintf(coachApproach, subject.Name), subject.Calming, coachStay)
+	case domain.NewsLook, domain.NewsCheck:
 	}
 	return fmt.Sprintf(redirectCheck, subject.Name, redirect.Place)
 }
@@ -74,3 +82,9 @@ func (English) Goodbye() string { return goodbye }
 
 // DidNotCatch asks the caller to repeat themselves.
 func (English) DidNotCatch() string { return didNotCatch }
+
+// join puts sentences together and leaves out empty ones.
+func join(sentences ...string) string {
+	kept := slices.DeleteFunc(sentences, func(sentence string) bool { return sentence == "" })
+	return strings.Join(kept, " ")
+}

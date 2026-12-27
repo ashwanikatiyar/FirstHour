@@ -26,9 +26,10 @@ export function toScene(state: SearchState): MapScene {
       found: state.found,
     },
     reports: reports.filter(({ point }, index) => taken.findIndex((other) => same(other, point)) === index),
-    routes: redirects.flatMap(({ id, callId, place, thanks, state: heard }) => {
+    routes: redirects.flatMap(({ id, callId, place, news, state: heard }) => {
       const from = calls.find((call) => call.id === callId)?.position;
-      return from && !thanks && heard !== "missed" ? [{ id, from, to: place.point, known: heard === "heard" }] : [];
+      const sent = news === "check" || news === "confirmed";
+      return from && sent && heard !== "missed" ? [{ id, from, to: place.point, known: heard === "heard" }] : [];
     }),
   };
 }

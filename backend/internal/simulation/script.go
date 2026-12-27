@@ -105,7 +105,7 @@ func helpers() (daniel, mei Participant) {
 		At: 5 * time.Second, AfterRedirect: true,
 		Text: "I see him! He's sitting on a bench, right here.",
 		Answer: scripted.Answer{
-			Reply: "Wonderful. Please stay near him, speak calmly from the front, and call 911 if he needs help.",
+			Reply: "Wonderful. Thank you for finding him.",
 			Sighting: &scripted.Report{
 				Appearance: domain.MatchYes, Certainty: domain.CertaintySure,
 			},

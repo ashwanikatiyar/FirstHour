@@ -181,8 +181,8 @@ func (s *Session) onRedirect(ctx context.Context, redirect domain.Redirect) erro
 		return nil
 	}
 	if s.pending != nil {
-		if s.pending.redirect.Confirmed && !redirect.Confirmed {
-			s.undelivered(ctx, arriving, event.UndeliveredReplaced) // certain news outranks a maybe
+		if s.pending.redirect.News.Outranks(redirect.News) {
+			s.undelivered(ctx, arriving, event.UndeliveredReplaced)
 			return nil
 		}
 		s.undelivered(ctx, s.pending, event.UndeliveredReplaced)
@@ -194,7 +194,7 @@ func (s *Session) onRedirect(ctx context.Context, redirect domain.Redirect) erro
 // speakPending says the waiting redirect if nobody would be cut off.
 //
 // The caller is never interrupted. The agent interrupts itself only with
-// confirmed news. Anything else waits for the current words to end.
+// news that changes where somebody is looking. Anything else waits for the current words to end.
 func (s *Session) speakPending(ctx context.Context) error {
 	if s.pending == nil || s.leaving {
 		return nil
@@ -205,8 +205,8 @@ func (s *Session) speakPending(ctx context.Context) error {
 		return nil
 	}
 
-	alreadySayingConfirmed := s.current != nil && s.current.redirect.Confirmed
-	replace := s.agent.active && s.pending.redirect.Confirmed && !alreadySayingConfirmed
+	alreadySayingCertain := s.current != nil && s.current.redirect.News.Certain()
+	replace := s.agent.active && s.pending.redirect.News.Interrupts() && !alreadySayingCertain
 	if s.caller.active || s.thinking.active || (s.agent.active && !replace) {
 		return nil
 	}
@@ -448,7 +448,7 @@ func (s *Session) sighting(facts Facts) domain.Sighting {
 }
 
 func (s *Session) delivered(ctx context.Context, d *delivery) {
-	if !d.redirect.Thanks {
+	if d.redirect.News.Sends() {
 		s.lastHeard = &d.redirect
 	}
 	s.publish(ctx, event.RedirectSpoken{Redirect: d.redirect, StartedAt: d.startedAt, FinishedAt: time.Now()})

@@ -48,7 +48,10 @@ func Offset(northMeters, eastMeters float64) domain.Point {
 // Walter returns the practice search as it looks at the given time.
 func Walter(now time.Time) domain.Search {
 	return domain.Search{
-		Subject:     domain.Subject{Name: "Walter", Appearance: "a blue cardigan and white hair"},
+		Subject: domain.Subject{
+			Name: "Walter", Appearance: "a blue cardigan and white hair",
+			Calming: "He was a mail carrier for forty years, so ask him about his route.",
+		},
 		LastTrusted: domain.Observation{Point: home, Place: "his home", At: now.Add(-missingFor)},
 		Landmarks: []domain.Landmark{
 			{ID: Home, Name: "Walter's home", Point: home},

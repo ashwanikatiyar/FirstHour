@@ -3,6 +3,7 @@ package simulation_test
 import (
 	"io"
 	"log/slog"
+	"slices"
 	"strings"
 	"testing"
 	"testing/synctest"
@@ -56,12 +57,17 @@ func TestOneCallChangesAnother(t *testing.T) {
 				t.Errorf("%s = %q, want %q", place, verdicts[place], verdict)
 			}
 		}
-		if len(orders) != 3 || orders[0].Redirect.Confirmed || !orders[1].Redirect.Confirmed || !orders[2].Redirect.Thanks {
-			t.Fatalf("orders = %+v, want one request to check, one confirmed, and thanks to the witness", orders)
+		var news []domain.News
+		for _, order := range orders {
+			news = append(news, order.Redirect.News)
 		}
-		if len(spoken) != 3 {
-			t.Fatalf("%d redirects were heard, want 3", len(spoken))
+		if want := []domain.News{domain.NewsCheck, domain.NewsConfirmed, domain.NewsThanks, domain.NewsCoach}; !slices.Equal(news, want) {
+			t.Fatalf("news = %v, want %v", news, want)
 		}
+		if len(spoken) != len(orders) {
+			t.Fatalf("%d redirects were heard, want %d", len(spoken), len(orders))
+		}
+		said(t, moments, "agent to Daniel", "If you can see Walter now, walk up slowly from the front")
 		said(t, moments, "agent to Rosa", "One moment, I have good news. A searcher has just found Walter")
 
 		daniel := said(t, moments, "Daniel", "I haven't seen him yet")

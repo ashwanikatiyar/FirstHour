@@ -38,10 +38,12 @@ export function describe(state: SearchState, event: EventDto): Told | undefined 
     case "sighting.not_found":
       return plain(`${nameOf(state, event.payload.by)} found nobody at ${event.payload.place.name}. That report no longer counts.`);
     case "redirect.ordered":
-      return describeOrder(state, event.payload);
+      return describeOrder(state, subject, event.payload);
     case "redirect.spoken": {
       const waited = Math.round((event.payload.waited_ms ?? 0) / 1000);
       const name = nameOf(state, event.payload.call_id);
+      if (event.payload.news === "look") return undefined;
+      if (event.payload.news === "coach") return news(`${name} knows how to stay with ${subject}.`);
       return news(
         waited >= 2
           ? `${name} knows. The agent held the news for ${waited} seconds so nobody was cut off.`
@@ -53,6 +55,7 @@ export function describe(state: SearchState, event: EventDto): Told | undefined 
     case "call.ended":
       return describeEnd(state, subject);
     case "redirect.undelivered":
+      if (event.payload.news === "look") return undefined;
       return plain(`${nameOf(state, event.payload.call_id)} did not hear the news.`);
     default:
       return undefined;
@@ -78,12 +81,14 @@ function describeSighting(state: SearchState, subject: string, sighting: Scored)
   }
 }
 
-function describeOrder(state: SearchState, { call_id: callId, confirmed, thanks }: Ordered): Told {
+function describeOrder(state: SearchState, subject: string, { call_id: callId, place, news: kind }: Ordered): Told {
   const call = state.calls.find(({ id }) => id === callId);
   const name = nameOf(state, callId);
+  if (kind === "look") return plain(`${subject} often goes to ${place.name}, so ${name} is asked to look there first.`);
+  if (kind === "coach") return news(`${name} will hear how to stay with ${subject}.`);
   if (call?.speaker === "caller") return news(`${name} is still talking. The agent waits to pass on the news.`);
-  if (thanks) return news(`${name} will hear that the report was right.`);
-  return news(confirmed ? `${name} will hear it next.` : `${name} is the nearest and will hear it next.`);
+  if (kind === "thanks") return news(`${name} will hear that the report was right.`);
+  return news(kind === "confirmed" ? `${name} will hear it next.` : `${name} is the nearest and will hear it next.`);
 }
 
 /** The moment the whole project is about: one call changes another. */

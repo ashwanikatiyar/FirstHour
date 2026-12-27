@@ -92,7 +92,7 @@ func TestUnconfirmedSightingMovesOnlyTheNearest(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		f := setUp(t)
 		orders := f.ordered(f.scored(domain.VerdictCheck))
-		if len(orders) != 1 || orders[0].CallID != "nearest" || orders[0].Confirmed {
+		if len(orders) != 1 || orders[0].CallID != "nearest" || orders[0].News != domain.NewsCheck {
 			t.Errorf("orders = %+v", orders)
 		}
 	})
@@ -113,11 +113,11 @@ func TestConfirmedSightingTellsEveryoneButTheReporter(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		f := setUp(t)
 		orders := f.ordered(f.scored(domain.VerdictConfirmed))
-		if len(orders) != 3 {
-			t.Fatalf("%d people were told, want 3", len(orders))
+		if len(orders) != 4 {
+			t.Fatalf("%d orders, want 3 searchers told and the finder coached", len(orders))
 		}
 		for _, order := range orders {
-			if order.CallID == "reporter" || !order.Confirmed {
+			if (order.CallID == "reporter") != (order.News == domain.NewsCoach) || !order.News.Certain() {
 				t.Errorf("unexpected order %+v", order)
 			}
 		}
@@ -214,15 +214,15 @@ func TestTheWitnessIsThankedOnceSomebodyIsFound(t *testing.T) {
 		orders := f.ordered(event.SightingScored{Sighting: found, Assessment: domain.Assessment{Verdict: domain.VerdictConfirmed}})
 		thanked := 0
 		for _, o := range orders {
-			if o.Thanks {
+			if o.News == domain.NewsThanks {
 				thanked++
 				if o.CallID != "reporter" {
 					t.Errorf("%s was thanked, want the witness", o.CallID)
 				}
 			}
 		}
-		if thanked != 1 || len(orders) != 3 { // the two other searchers are told as well
-			t.Errorf("%d thanks in %d orders, want 1 in 3", thanked, len(orders))
+		if thanked != 1 || len(orders) != 4 { // the two other searchers are told as well, and the finder is coached
+			t.Errorf("%d thanks in %d orders, want 1 in 4", thanked, len(orders))
 		}
 	})
 }

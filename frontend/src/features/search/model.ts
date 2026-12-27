@@ -6,6 +6,12 @@ import { describe } from "./story";
 export type Speaker = "nobody" | "caller" | "agent";
 export type Verdict = "rejected" | "not_found" | "stored" | "check" | "confirmed";
 
+/**
+ * What the agent passes on: a usual place to look at, one report to check, the
+ * person was found, thanks to a witness, or how to stay with the person.
+ */
+export type News = "look" | "check" | "confirmed" | "thanks" | "coach";
+
 export interface Line {
   sequence: number;
   byAgent: boolean;
@@ -37,9 +43,7 @@ export interface Redirect {
   sightingId: string;
   callId: string;
   place: Place;
-  confirmed: boolean;
-  /** Only tells a witness that they were right. */
-  thanks: boolean;
+  news: News;
   /** How long it waited before it was said. */
   waitedMs: number;
   /** Waiting to be said, heard to the end, or never heard. */
@@ -178,8 +182,7 @@ function withRedirect(state: SearchState, payload: RedirectPayload, status: Redi
     sightingId: payload.sighting_id,
     callId: payload.call_id,
     place: payload.place,
-    confirmed: payload.confirmed,
-    thanks: payload.thanks,
+    news: payload.news,
     waitedMs: payload.waited_ms ?? 0,
     state: status,
   };
@@ -203,16 +206,19 @@ export function linksOf(state: SearchState): Link[] {
   const links = new Map<string, Link>();
   for (const redirect of state.redirects) {
     const source = state.sightings.find(({ id }) => id === redirect.sightingId);
-    if (source && redirect.state !== "missed") {
+    if (source && source.callId !== redirect.callId && redirect.state !== "missed") {
       links.set(redirect.callId, { id: redirect.id, from: source.callId, to: redirect.callId, state: redirect.state });
     }
   }
   return [...links.values()];
 }
 
-/** The news a call is still waiting to hear. */
+/** Whether this began on another call, unlike a usual place or advice. */
+const isFromAnotherCall = ({ news }: Pick<Redirect, "news">) => news !== "look" && news !== "coach";
+
+/** The news from another call that this one is still waiting to hear. */
 export function waitingFor(state: SearchState, callId: string): Redirect | undefined {
-  return state.redirects.findLast((redirect) => redirect.callId === callId && redirect.state === "waiting");
+  return state.redirects.findLast((redirect) => redirect.callId === callId && redirect.state === "waiting" && isFromAnotherCall(redirect));
 }
 
 /** Whether the agent is passing on this news right now. */

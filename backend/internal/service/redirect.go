@@ -59,7 +59,7 @@ func (s *RedirectService) Handle(ctx context.Context, e event.Event) error {
 		case domain.VerdictStored, domain.VerdictRejected:
 		}
 	case event.RedirectUndelivered:
-		if !payload.Redirect.Confirmed {
+		if payload.Redirect.News == domain.NewsCheck {
 			return s.sendSomeoneElse(ctx, payload.Redirect)
 		}
 	}
@@ -103,7 +103,7 @@ func (s *RedirectService) sendNearest(ctx context.Context, sighting domain.Sight
 		s.log.InfoContext(ctx, "no searcher is free to check a sighting", slog.String("sighting_id", string(sighting.ID)))
 		return nil
 	}
-	return s.order(ctx, sighting, candidates[0].CallID, news{})
+	return s.order(ctx, sighting, candidates[0].CallID, domain.NewsCheck)
 }
 
 func (s *RedirectService) sendEveryone(ctx context.Context, sighting domain.Sighting) error {
@@ -112,11 +112,14 @@ func (s *RedirectService) sendEveryone(ctx context.Context, sighting domain.Sigh
 		return err
 	}
 	for _, searcher := range candidates {
-		if err := s.order(ctx, sighting, searcher.CallID, news{confirmed: true}); err != nil {
+		if err := s.order(ctx, sighting, searcher.CallID, domain.NewsConfirmed); err != nil {
 			return err
 		}
 	}
-	return s.thankWitness(ctx, sighting, candidates)
+	if err := s.thankWitness(ctx, sighting, candidates); err != nil {
+		return err
+	}
+	return s.coachFinder(ctx, sighting)
 }
 
 // thankWitness tells the caller whose report sent the finder there that they were
@@ -131,13 +134,15 @@ func (s *RedirectService) thankWitness(ctx context.Context, found domain.Sightin
 		if lead.Place != found.Place || searching || lead.CallID == found.CallID {
 			continue
 		}
-		return s.order(ctx, found, lead.CallID, news{confirmed: true, thanks: true})
+		return s.order(ctx, found, lead.CallID, domain.NewsThanks)
 	}
 	return nil
 }
 
-// news is what a redirect says beyond the place.
-type news struct{ confirmed, thanks bool }
+// coachFinder tells whoever has just found the person how to stay with them.
+func (s *RedirectService) coachFinder(ctx context.Context, found domain.Sighting) error {
+	return s.order(ctx, found, found.CallID, domain.NewsCoach)
+}
 
 // sendSomeoneElse replaces a searcher who never heard the request.
 func (s *RedirectService) sendSomeoneElse(ctx context.Context, missed domain.Redirect) error {
@@ -177,7 +182,7 @@ func (s *RedirectService) candidates(ctx context.Context, sighting domain.Sighti
 	return domain.Nearest(searchers, sighting.Point, exclude), nil
 }
 
-func (s *RedirectService) order(ctx context.Context, sighting domain.Sighting, to domain.CallID, say news) error {
+func (s *RedirectService) order(ctx context.Context, sighting domain.Sighting, to domain.CallID, news domain.News) error {
 	now := time.Now()
 	redirect := domain.Redirect{
 		ID:         domain.RedirectID(id.New(constants.IDPrefixRedirect)),
@@ -186,8 +191,7 @@ func (s *RedirectService) order(ctx context.Context, sighting domain.Sighting, t
 		CallID:     to,
 		Place:      sighting.Place,
 		Point:      sighting.Point,
-		Confirmed:  say.confirmed,
-		Thanks:     say.thanks,
+		News:       news,
 		OrderedAt:  now,
 		ExpiresAt:  now.Add(s.lifetime),
 	}

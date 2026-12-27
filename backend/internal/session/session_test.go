@@ -114,7 +114,11 @@ func (c *call) notify(signals ...session.Signal) {
 
 func (c *call) redirect(place string, confirmed bool) {
 	c.t.Helper()
-	err := c.session.Deliver(domain.Redirect{Place: place, Confirmed: confirmed, ExpiresAt: time.Now().Add(10 * time.Second)})
+	news := domain.NewsCheck
+	if confirmed {
+		news = domain.NewsConfirmed
+	}
+	err := c.session.Deliver(domain.Redirect{Place: place, News: news, ExpiresAt: time.Now().Add(10 * time.Second)})
 	if err != nil {
 		c.t.Fatalf("Deliver() error = %v", err)
 	}

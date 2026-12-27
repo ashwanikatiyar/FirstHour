@@ -116,7 +116,7 @@ func (c *call) twilio(messages ...string) {
 
 func (c *call) deliver() {
 	c.t.Helper()
-	redirect := domain.Redirect{ID: "rdir_1", Confirmed: true, ExpiresAt: time.Now().Add(time.Minute)}
+	redirect := domain.Redirect{ID: "rdir_1", News: domain.NewsConfirmed, ExpiresAt: time.Now().Add(time.Minute)}
 	if err := c.session.Deliver(redirect); err != nil {
 		c.t.Fatal(err)
 	}

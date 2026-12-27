@@ -75,7 +75,7 @@ func (p *performance) run(ctx context.Context) {
 func (p *performance) passOn(news event.Subscription) {
 	for e := range news.Events() {
 		spoken, ok := e.Payload.(event.RedirectSpoken)
-		if !ok || e.SearchID != p.search.ID || spoken.Redirect.Thanks {
+		if !ok || e.SearchID != p.search.ID || spoken.Redirect.News != domain.NewsCheck {
 			continue
 		}
 		if person := p.cast[spoken.Redirect.CallID]; person != nil {
