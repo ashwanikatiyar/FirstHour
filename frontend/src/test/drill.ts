@@ -1,5 +1,5 @@
 import { type EventDto, parseEvent } from "@/dto/event";
-import recording from "./drill.json";
+import recording from "../../public/example/drill.json";
 
 /** A whole drill, recorded from the real server with scripts/record-drill.mjs. */
 export const drillEvents = recording.map((message) => {

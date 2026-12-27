@@ -13,7 +13,7 @@ export const drillSchema = z.object({
 export const phoneSchema = z.object({ number: z.string(), open: z.boolean() });
 
 export const errorSchema = z.object({
-  error: z.object({ code: z.string(), message: z.string(), request_id: z.string() }),
+  error: z.object({ code: z.string(), message: z.string(), request_id: z.string(), fields: z.array(z.object({ name: z.string(), reason: z.string() })) }),
 });
 
 export type CastDto = z.infer<typeof castSchema>;

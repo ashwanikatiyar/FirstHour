@@ -19,7 +19,7 @@ web: ## Start the website on port 3000
 web-check: ## Check, test and build the website
 	cd $(FRONTEND) && npm run check
 
-simulate: ## Play a practice search with simulated calls (about a minute)
+simulate: ## Play a practice search with simulated calls (about a minute and a half)
 	cd $(BACKEND) && go run ./cmd/simulate
 
 aicheck: ## Measure how well the AI model in .env understands callers

@@ -1,6 +1,8 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
+import Link from "next/link";
+import { ROUTES } from "@/constants/routes";
 import type { Cast } from "@/mappers/drill";
 import { getPhone } from "@/services/drills";
 import styles from "./StartPage.module.css";
@@ -17,13 +19,13 @@ const CHOICES: Choice[] = [
   {
     cast: "everyone",
     action: "Watch a search",
-    text: "Four simulated neighbors are on the phone at once. It takes about a minute.",
+    text: "Four simulated neighbors are on the phone at once. It takes about a minute and a half.",
     needsPhone: false,
   },
   {
     cast: "helpers",
     action: "Call in as a witness",
-    text: "Use your own phone to say where you saw Walter. Two simulated searchers act on what you say.",
+    text: "Use your own phone to say where you saw Walter, in English, Spanish or Hindi. Two simulated searchers act on what you say.",
     needsPhone: true,
   },
   {
@@ -76,6 +78,13 @@ export function StartPage() {
       </section>
 
       <footer className={styles.footer}>
+        <nav aria-label="More">
+          <ul className={styles.more}>
+            <li>
+              <Link href={ROUTES.replay}>Replay a finished drill</Link>
+            </li>
+          </ul>
+        </nav>
         <p>FirstHour does not replace emergency services. If someone is missing or in danger, call 911.</p>
       </footer>
     </main>

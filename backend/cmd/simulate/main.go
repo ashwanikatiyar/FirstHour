@@ -29,7 +29,7 @@ func run() error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer stop()
 
-	fmt.Println("Practice drill. Every person and place is fictional. It plays in real time, for about a minute.")
+	fmt.Println("Practice drill. Every person and place is fictional. It plays in real time, for about a minute and a half.")
 	log := logger.New(os.Stderr, max(cfg.App.LogLevel, slog.LevelWarn), false)
 	return simulation.Run(ctx, cfg, log, simulation.Everyone(), func(m simulation.Moment) {
 		if m.Spoken {

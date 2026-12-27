@@ -103,6 +103,13 @@
   color: var(--paper);
 }
 
+.more {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1.5rem;
+  margin-bottom: 0.75rem;
+}
+
 .footer {
   grid-area: footer;
   padding: 1.25rem clamp(1.5rem, 4vw, 4rem);

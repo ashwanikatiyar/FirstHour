@@ -31,7 +31,10 @@ export async function request<T>(schema: z.ZodType<T>, { path, body, signal }: R
   const content: unknown = await response.json().catch(() => undefined);
   if (!response.ok) {
     const problem = errorSchema.safeParse(content);
-    throw new ReadableError(problem.success ? problem.data.error.message : "The server had a problem. Please try again.");
+    if (!problem.success) throw new ReadableError("The server had a problem. Please try again.");
+    const { code, message, fields } = problem.data.error;
+    // The page checks its own fields first, so these are rare.
+    throw new ReadableError([message, ...fields.map(({ name, reason }) => `${name.replaceAll("_", " ")}: ${reason}.`)].join(" "), code);
   }
   return schema.parse(content);
 }

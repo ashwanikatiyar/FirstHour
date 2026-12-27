@@ -1,4 +1,5 @@
-// Records a watched drill from a running server into src/test/drill.json. Run it
+// Records a watched drill from a running server into public/example/drill.json, which visitors can
+// replay without a server and which the tests use. Run it
 // after changing what the server sends: node scripts/record-drill.mjs
 import { writeFile } from "node:fs/promises";
 
@@ -20,5 +21,5 @@ socket.onmessage = async ({ data }) => {
   if (events.filter(({ type }) => type === "call.ended").length < people) return;
   socket.close();
   const lines = events.map((event) => `  ${JSON.stringify(event)}`).join(",\n");
-  await writeFile(new URL("../src/test/drill.json", import.meta.url), `[\n${lines}\n]\n`);
+  await writeFile(new URL("../public/example/drill.json", import.meta.url), `[\n${lines}\n]\n`);
 };

@@ -1,47 +1,59 @@
 import Link from "next/link";
 import { Notice } from "@/components/Notice";
 import { ROUTES } from "@/constants/routes";
-import type { WatchLink } from "@/mappers/watchLink";
-import { CallList } from "./CallList";
+import { type WatchLink, toWatchLink } from "@/mappers/watchLink";
 import { JoinByPhone } from "./JoinByPhone";
-import { MapPanel } from "./MapPanel";
-import { Story } from "./Story";
 import styles from "./SearchScreen.module.css";
+import { SearchView } from "./SearchView";
 import { useSearch } from "./useSearch";
 
 export function SearchScreen({ link }: { link: WatchLink }) {
   const { state, connection } = useSearch(link.searchId, link.viewToken);
+  const { code, cast } = link;
+  const isDrill = cast !== undefined;
 
   if (connection === "refused") {
-    return <Notice title="This link has expired" text="A drill can be watched for 30 minutes after it starts." />;
+    return (
+      <Notice
+        title="This link has expired"
+        text={isDrill ? "A drill can be watched for 30 minutes after it starts." : "A search can be watched for 12 hours after it starts."}
+      />
+    );
   }
   if (connection === "ended" && !state.subject) {
-    return <Notice title="This drill is over" text="Its calls and map are no longer kept." />;
+    return <Notice title={isDrill ? "This drill is over" : "This search is over"} text="Its calls and map are no longer kept." />;
   }
 
   const realCalls = state.calls.filter((call) => !call.simulated).length;
-  const showCode = link.cast !== "everyone" && realCalls < (link.cast === "helpers" ? 1 : 2);
-  const heading = state.subject ? (state.found ? `${state.subject.name} is found` : `Looking for ${state.subject.name}`) : "Joining the search";
+  const showCode = code !== undefined && cast !== undefined && cast !== "everyone" && realCalls < (cast === "helpers" ? 1 : 2);
+  const everybodyLeft = state.calls.length > 0 && state.calls.every(({ ended }) => ended);
 
   return (
-    <main className={styles.screen}>
-      <header className={styles.header}>
-        <h1 className={state.found ? styles.found : undefined}>{heading}</h1>
-        <p>
-          Practice drill. <Link href={ROUTES.home}>Start another</Link>
-        </p>
-        <p role="status" className={styles.connection}>
-          {connection === "reconnecting" && "The connection was lost. Trying again."}
-          {connection === "ended" && "This drill is over."}
-        </p>
-      </header>
-      {/* It scrolls, so the keyboard must be able to reach it. */}
-      <div className={styles.calls} role="region" aria-label="Calls" tabIndex={0}>
-        {showCode && <JoinByPhone code={link.code} cast={link.cast} />}
-        <CallList state={state} />
-      </div>
-      <MapPanel state={state} className={styles.map} />
-      <Story items={state.story} className={styles.story} />
-    </main>
+    <SearchView
+      state={state}
+      about={
+        <>
+          {isDrill ? (
+            <p>
+              Practice drill. <Link href={ROUTES.home}>Start another</Link>
+              {everybodyLeft && connection !== "ended" && (
+                <>
+                  {" or "}
+                  <Link href={toWatchLink(link, ROUTES.replay)}>replay this one</Link>
+                </>
+              )}
+            </p>
+          ) : (
+            <p>This is a real search. Nothing people say is shown here.</p>
+          )}
+          <p role="status" className={styles.connection}>
+            {connection === "reconnecting" && "The connection was lost. Trying again."}
+            {connection === "ended" && (isDrill ? "This drill is over." : "This search is over. Everybody on the phone was told.")}
+          </p>
+        </>
+      }
+    >
+      {showCode && <JoinByPhone code={code} cast={cast} />}
+    </SearchView>
   );
 }

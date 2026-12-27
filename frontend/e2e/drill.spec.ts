@@ -23,6 +23,12 @@ test("a visitor watches one call change another", async ({ page }) => {
   // The same link shows the whole story again.
   await page.reload();
   await expect(page.getByRole("heading", { name: "Walter is found" })).toBeVisible();
+
+  // And it can be played again from the start.
+  await page.getByRole("link", { name: "replay this one" }).click();
+  await expect(page.getByRole("heading", { name: "Looking for Walter" })).toBeVisible();
+  await page.getByRole("slider", { name: "Position" }).press("End");
+  await expect(page.getByRole("heading", { name: "Walter is found" })).toBeVisible();
   expect(errors).toEqual([]);
 });
 
@@ -38,4 +44,16 @@ test("a broken or expired link says so", async ({ page }) => {
   await expect(page.getByRole("heading", { name: "This link is not complete" })).toBeVisible();
   await page.goto("/search/?id=srch_2#token=made-up&code=1234&cast=everyone");
   await expect(page.getByRole("heading", { name: "This link has expired" })).toBeVisible();
+});
+
+test("a recorded drill can be replayed while the server sleeps", async ({ page }) => {
+  await page.route("**/api/**", (route) => route.abort());
+  await page.goto("/");
+  await page.getByRole("link", { name: "Replay a finished drill" }).click();
+  await expect(page.getByRole("heading", { name: "Looking for Walter" })).toBeVisible();
+  await page.getByRole("button", { name: "Pause" }).click();
+  await page.getByRole("button", { name: "Next change" }).click();
+  await expect(page.getByText("Daniel is still talking. The agent waits to pass on the news.").first()).toBeVisible();
+  const { violations } = await new AxeBuilder({ page }).exclude(".maplibregl-map").analyze();
+  expect(violations.map(({ id }) => id)).toEqual([]);
 });
