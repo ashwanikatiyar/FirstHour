@@ -9,12 +9,16 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"slices"
 
 	"github.com/coder/websocket"
 )
 
+// ErrLost means a connection broke instead of being closed on purpose.
+var ErrLost = errors.New("the connection was lost")
+
 // Socket is an open connection that carries whole text messages. Read returns
-// io.EOF once the other side has closed it.
+// io.EOF once the other side has closed it, and ErrLost if it broke.
 type Socket interface {
 	Read(ctx context.Context) ([]byte, error)
 	Write(ctx context.Context, data []byte) error
@@ -51,14 +55,24 @@ func WriteJSON(ctx context.Context, s Socket, message any) error {
 	return s.Write(ctx, encoded)
 }
 
+// lostCodes are close codes that mean trouble and not a decision.
+var lostCodes = []websocket.StatusCode{
+	websocket.StatusGoingAway, websocket.StatusInternalError, websocket.StatusServiceRestart, websocket.StatusTryAgainLater,
+}
+
 type connection struct{ conn *websocket.Conn }
 
 func (c *connection) Read(ctx context.Context) ([]byte, error) {
 	_, data, err := c.conn.Read(ctx)
-	if websocket.CloseStatus(err) != -1 || errors.Is(err, io.EOF) {
-		return nil, io.EOF
+	switch status := websocket.CloseStatus(err); {
+	case err == nil:
+		return data, nil
+	case ctx.Err() != nil:
+		return nil, ctx.Err()
+	case status == -1 || slices.Contains(lostCodes, status):
+		return nil, fmt.Errorf("%w: %v", ErrLost, err) //nolint:errorlint // the cause may be io.EOF, which means something else here
 	}
-	return data, err
+	return nil, io.EOF
 }
 
 func (c *connection) Write(ctx context.Context, data []byte) error {

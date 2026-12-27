@@ -84,12 +84,15 @@ type call struct {
 	seen    int
 }
 
-func startCall(t *testing.T) *call {
+func startCall(t *testing.T) *call { return startCallOn(t, nil) }
+
+func startCallOn(t *testing.T, resumed <-chan struct{}) *call {
 	t.Helper()
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
 	bus := event.NewMemoryBus(log, 100)
 	c := &call{t: t, socket: &fakeSocket{toServer: make(chan []byte)}, bus: bus, events: bus.Subscribe("test")}
 	line := twilio.NewLine(log, c.socket)
+	line.ExpectResume(resumed)
 	understander := &scripted.Understander{}
 	understander.Expect("I'm by the library.", scripted.Answer{Reply: "Thank you."})
 	c.session = session.New("call_1", domain.Caller{}, domain.Search{ID: "srch_1"}, line, session.Dependencies{
@@ -119,9 +122,11 @@ func (c *call) twilio(messages ...string) {
 	}
 }
 
-func (c *call) deliver() {
+func (c *call) deliver() { c.deliverNews(domain.NewsConfirmed) }
+
+func (c *call) deliverNews(news domain.News) {
 	c.t.Helper()
-	redirect := domain.Redirect{ID: "rdir_1", News: domain.NewsConfirmed, ExpiresAt: time.Now().Add(time.Minute)}
+	redirect := domain.Redirect{ID: "rdir_1", News: news, ExpiresAt: time.Now().Add(time.Minute)}
 	if err := c.session.Deliver(redirect); err != nil {
 		c.t.Fatal(err)
 	}
@@ -297,4 +302,28 @@ func TestTheVoiceFollowsTheCallersLanguage(t *testing.T) {
 		}
 		c.end()
 	})
+}
+
+// The connection breaks while the agent speaks, and nobody reports the end.
+func TestTheAgentGoesOnAfterALostReport(t *testing.T) {
+	for name, callerMovesOn := range map[string]bool{"the caller answers": true, "silence": false} {
+		t.Run(name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				resumed := make(chan struct{}, 1)
+				c := startCallOn(t, resumed)
+				c.expectSaid(openingText)
+				resumed <- struct{}{}
+				if callerMovesOn {
+					c.twilio(`{"type":"prompt","voicePrompt":"I'm by the library.","last":true}`)
+					c.expectSaid("Thank you.")
+				} else {
+					c.deliverNews(domain.NewsCheck) // it waits for the current words
+					c.expectSaid()
+					time.Sleep(5 * time.Second)
+					c.expectSaid(redirectText)
+				}
+				c.end()
+			})
+		})
+	}
 }

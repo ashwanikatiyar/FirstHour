@@ -184,7 +184,7 @@ func (h *Twilio) Ended(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// Some failures in the middle of a call are reported only by their code.
-	if webhook.SessionStatus == constants.RelaySessionFailed || webhook.ErrorCode != "" {
+	if webhook.SessionStatus == constants.RelaySessionFailed || webhook.ErrorCode != "" || webhook.HandoffData == constants.RelayHandoffBroken {
 		h.log.ErrorContext(r.Context(), "the relay failed during a call", slog.String("code", webhook.ErrorCode))
 		h.instruct(w, r, twiml.Goodbye(h.settings.Words.Broken))
 		return

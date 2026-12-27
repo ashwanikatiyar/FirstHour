@@ -195,7 +195,13 @@ type phone struct {
 	conn *websocket.Conn
 }
 
-func (w *world) openRelay(callSID, callID string) *phone {
+func (w *world) openRelay(callSID, callID string) *phone { return w.relay(callSID, callID, "initial") }
+
+func (w *world) reconnectRelay(callSID, callID string) *phone {
+	return w.relay(callSID, callID, "reconnect")
+}
+
+func (w *world) relay(callSID, callID, connection string) *phone {
 	w.t.Helper()
 	conn, response, err := websocket.Dial(w.t.Context(), "ws://"+w.address+"/twilio/relay", &websocket.DialOptions{
 		HTTPHeader: http.Header{"X-Twilio-Signature": {sign("wss://firsthour.example/twilio/relay", nil)}},
@@ -209,7 +215,7 @@ func (w *world) openRelay(callSID, callID string) *phone {
 	w.t.Cleanup(func() { _ = conn.CloseNow() })
 	p := &phone{t: w.t, conn: conn}
 	p.send(map[string]any{
-		"type": "setup", "accountSid": testAccount, "callSid": callSID, "customParameters": map[string]string{"callId": callID},
+		"type": "setup", "accountSid": testAccount, "callSid": callSID, "connectionType": connection, "customParameters": map[string]string{"callId": callID},
 	})
 	return p
 }
@@ -283,8 +289,8 @@ func TestRelayRefusesACallItDoesNotKnow(t *testing.T) {
 		"unknown call":         w.openRelay("CA-1", "call_guess"),
 		"another phone's call": w.openRelay("CA-2", callIDFrom(t, answer)),
 	} {
-		if message := p.receive(); message != nil {
-			t.Errorf("%s: the agent said %v", name, message)
+		if message := p.receive(); message["type"] != "end" || message["handoffData"] != "broken" {
+			t.Errorf("%s: the server answered %v, want it to give up", name, message)
 		}
 	}
 }
@@ -546,4 +552,31 @@ func TestWithoutAFamilyTheAgentStays(t *testing.T) {
 	daniel, _ := found(t, w)
 	daniel.says("I can look near the library.")
 	daniel.hears("stay on the line")
+}
+
+// The connection between Twilio and this server breaks in the middle of a call.
+func TestACallSurvivesALostConnection(t *testing.T) {
+	w := startWorld(t, nil)
+	drill := w.startDrill("nobody")
+	callID := callIDFrom(t, w.dial("CA-1", drill.Code))
+	before := w.openRelay("CA-1", callID)
+	before.hears("Walter")
+	_ = before.conn.CloseNow()
+
+	after := w.reconnectRelay("CA-1", callID)
+	after.says("I can look near the library.")
+	after.hears("stay on the line") // and not the opening again
+	after.hears("often goes to the library")
+}
+
+func TestACallTheServerForgotGetsAnApology(t *testing.T) {
+	w := startWorld(t, nil)
+	lost := w.reconnectRelay("CA-1", "call_from_before_a_restart")
+	if end := lost.receive(); end["type"] != "end" || end["handoffData"] != "broken" {
+		t.Fatalf("Twilio is told %v", end)
+	}
+	_, sorry := w.webhook("/twilio/voice/relay-ended", url.Values{"CallSid": {"CA-1"}, "SessionStatus": {"ended"}, "HandoffData": {"broken"}})
+	if sorry.Hangup == nil || !strings.Contains(sorry.Say, "technical problem") {
+		t.Errorf("the caller hears %+v", sorry)
+	}
 }

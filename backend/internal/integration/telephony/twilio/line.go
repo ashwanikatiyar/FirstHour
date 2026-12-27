@@ -34,11 +34,16 @@ import (
 //
 // The line therefore follows the words Twilio reports as played, and lets a stop
 // settle for a moment before believing it.
+//
+// If the connection breaks, the report about the current words may be lost. The
+// line then assumes that they were said, once they had the time for it or the
+// caller has moved on.
 type Line struct {
-	log    *slog.Logger
-	socket socket.Socket
-	notify func(session.Signal) error
-	orders *queue.Queue[session.Utterance]
+	log     *slog.Logger
+	socket  socket.Socket
+	notify  func(session.Signal) error
+	orders  *queue.Queue[session.Utterance]
+	resumed <-chan struct{} // nil if the socket cannot come back
 
 	// Everything below belongs to the goroutine in Run.
 	current *utterance          // what the agent is saying, or is about to
@@ -49,9 +54,10 @@ type Line struct {
 
 // utterance follows one text while Twilio plays it.
 type utterance struct {
-	letters string // the text without spaces, which Twilio may change
-	played  string // the letters heard so far
-	started bool
+	letters  string // the text without spaces, which Twilio may change
+	played   string // the letters heard so far
+	started  bool
+	doubtful bool // the connection broke while it was being said
 }
 
 var _ session.Speaker = (*Line)(nil)
@@ -69,6 +75,10 @@ func NewLine(log *slog.Logger, connection socket.Socket) *Line {
 
 // Connect joins the line to a session. Call it before Run.
 func (l *Line) Connect(s *session.Session) { l.notify = s.Notify }
+
+// ExpectResume tells the line how it learns that a lost connection has come back.
+// Call it before Run.
+func (l *Line) ExpectResume(resumed <-chan struct{}) { l.resumed = resumed }
 
 // Say hands over words to be spoken.
 func (l *Line) Say(_ context.Context, words session.Utterance) error { return l.orders.Put(words) }
@@ -102,6 +112,8 @@ func (l *Line) Run(ctx context.Context) error {
 			if err := l.finish(ctx); err != nil {
 				return err
 			}
+		case <-l.resumed:
+			l.onResumed()
 		case <-l.quiet.C:
 			l.signal(session.CallerWentQuiet{})
 		}
@@ -141,8 +153,18 @@ func (l *Line) read(ctx context.Context) (<-chan any, <-chan error) {
 }
 
 func (l *Line) receive(ctx context.Context, message any) error {
+	select { // what arrives on a new connection must be read as such
+	case <-l.resumed:
+		l.onResumed()
+	default:
+	}
 	switch m := message.(type) {
 	case relay.Prompt:
+		if m.Last && l.current != nil && l.current.doubtful {
+			if err := l.finish(ctx); err != nil {
+				return err
+			}
+		}
 		l.onPrompt(m)
 	case relay.Interrupt:
 		l.onInterrupt(m)
@@ -152,6 +174,14 @@ func (l *Line) receive(ctx context.Context, message any) error {
 		l.log.ErrorContext(ctx, "relay reported an error", slog.String("description", m.Description))
 	}
 	return nil
+}
+
+// onResumed gives the current words the time they need at most.
+func (l *Line) onResumed() {
+	if l.current != nil {
+		l.current.doubtful = true
+		l.settle.Reset(time.Duration(len([]rune(l.current.letters))) * constants.RelayLetterTime)
+	}
 }
 
 func (l *Line) onPrompt(m relay.Prompt) {
@@ -262,6 +292,7 @@ func (l *Line) finish(ctx context.Context) error {
 	if l.current == nil {
 		return nil
 	}
+	l.start() // if even the beginning was never reported
 	l.current = nil
 	l.signal(session.AgentFinishedSpeaking{})
 	if len(l.waiting) == 0 {

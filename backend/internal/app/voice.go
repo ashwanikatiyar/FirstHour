@@ -22,7 +22,10 @@ import (
 	"github.com/ashwanikatiyar/FirstHour/backend/internal/shared/socket"
 )
 
-var errStopping = errors.New("the server is stopping")
+var (
+	errStopping = errors.New("the server is stopping")
+	errNotLive  = errors.New("a call came back after it had ended")
+)
 
 // Voice runs real phone calls on the engine.
 type Voice struct {
@@ -38,6 +41,7 @@ type Voice struct {
 	stopped bool
 	stop    chan struct{}
 	live    sync.WaitGroup
+	lines   map[domain.CallID]*twilio.Resumable // calls that Twilio may connect again
 }
 
 // NewVoice connects the phone account to the engine. APIURL is where Twilio's
@@ -45,7 +49,7 @@ type Voice struct {
 func NewVoice(cfg config.Config, log *slog.Logger, running *engine.Engine, store service.CallStore, usage service.UsageStore, drills *service.DrillService, alias service.Aliaser, community *neighborhood, apiURL string) *Voice {
 	webhook := func(path string) string { return publicAddress(cfg.HTTP.PublicURL, cfg.HTTP.PublicURL.Scheme, path) }
 	v := &Voice{
-		log: log, engine: running, stop: make(chan struct{}), understander: NewUnderstander(cfg.AI),
+		log: log, engine: running, stop: make(chan struct{}), lines: make(map[domain.CallID]*twilio.Resumable), understander: NewUnderstander(cfg.AI),
 		settings: handler.TwilioSettings{
 			AccountSID: cfg.Twilio.AccountSID,
 			Agent: twiml.Agent{
@@ -130,8 +134,22 @@ func (v *Voice) RunLine(ctx context.Context, connection socket.Socket) error {
 	}
 	call, search, err := v.calls.Connect(ctx, opening.CallID, opening.ProviderID)
 	if err != nil {
+		_ = twilio.GiveUp(lineCtx, connection) // the caller hears an apology instead of silence
 		return err
 	}
+	if opening.Again {
+		running := v.line(call.ID)
+		if running == nil {
+			_ = twilio.GiveUp(lineCtx, connection)
+			return errNotLive
+		}
+		v.log.InfoContext(ctx, "a call is connected again")
+		running.Resume(ctx, connection)
+		return nil
+	}
+	resumable := twilio.NewResumable(connection)
+	defer v.keep(call.ID, resumable)()
+	connection = resumable
 
 	handedOver := false
 	defer func() {
@@ -144,6 +162,7 @@ func (v *Voice) RunLine(ctx context.Context, connection socket.Socket) error {
 	}()
 
 	line := twilio.NewLine(v.log, connection)
+	line.ExpectResume(resumable.Resumed())
 	caller := domain.Caller{Witness: call.Witness, Neighbor: call.Neighbor, Language: call.Language, Position: call.Position}
 	live := v.engine.NewSession(call.ID, caller, search, line, v.understander)
 	line.Connect(live)
@@ -160,6 +179,27 @@ func (v *Voice) RunLine(ctx context.Context, connection socket.Socket) error {
 		return err
 	}
 	return nil
+}
+
+// line returns the call if it is live on this server.
+func (v *Voice) line(id domain.CallID) *twilio.Resumable {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	return v.lines[id]
+}
+
+// keep makes a call findable for a new connection until forget is called.
+func (v *Voice) keep(id domain.CallID, line *twilio.Resumable) (forget func()) {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	v.lines[id] = line
+	return func() {
+		v.mu.Lock()
+		defer v.mu.Unlock()
+		if v.lines[id] == line {
+			delete(v.lines, id)
+		}
+	}
 }
 
 func (v *Voice) enter() bool {

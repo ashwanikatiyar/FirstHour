@@ -28,6 +28,8 @@ const (
 	RelayParameterCallID   = "callId"
 	RelaySessionFailed     = "failed"
 	RelayHandoffFamily     = "family"
+	RelayHandoffBroken     = "broken"
+	RelayReconnected       = "reconnect"
 )
 
 // Languages of a call, as Twilio names them.
@@ -64,6 +66,17 @@ const (
 	RelaySetupTimeout    = 10 * time.Second
 	RelayWriteTimeout    = 5 * time.Second
 	RelayMaxMessageBytes = 64 << 10
+
+	// RelayReconnectFor is how long a call waits for a lost connection. Twilio
+	// makes three attempts, which take at most about ten seconds.
+	RelayReconnectFor = 11 * time.Second
+	// RelayReplayFor is how long after that Twilio may still be sending what was
+	// missed, and RelayRemember is how far back it may go.
+	RelayReplayFor = 5 * time.Second
+	RelayRemember  = 20 * time.Second
+
+	// RelayLetterTime is how long a slow voice needs for one letter.
+	RelayLetterTime = 90 * time.Millisecond
 
 	// RelaySettleAfter is how long to wait, after the agent's voice stops, for
 	// Twilio to say that it was cut off. On real calls that takes 1 to 3 ms.

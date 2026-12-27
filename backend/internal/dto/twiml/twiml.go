@@ -49,6 +49,7 @@ type (
 		TurnDetection        bool        `xml:"turnDetection,attr"`
 		PartialPrompts       bool        `xml:"partialPrompts,attr"`
 		Preemptible          bool        `xml:"preemptible,attr"`
+		Reconnect            bool        `xml:"applicationReconnect,attr"`
 		Events               string      `xml:"events,attr"`
 		Parameters           []Parameter `xml:"Parameter"`
 	}
@@ -105,6 +106,7 @@ func (a Agent) Connect(callID string) Response {
 			TurnDetection:        true,
 			PartialPrompts:       true,
 			Preemptible:          true,
+			Reconnect:            true,
 			Events:               constants.RelayEvents,
 			Parameters:           []Parameter{{Name: constants.RelayParameterCallID, Value: callID}},
 		},

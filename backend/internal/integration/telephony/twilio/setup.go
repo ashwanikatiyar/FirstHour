@@ -19,6 +19,8 @@ type Opening struct {
 	CallID     domain.CallID
 	ProviderID string
 	AccountSID string
+	// Again is true if Twilio had lost the connection of a call.
+	Again bool
 }
 
 // Introduce waits for the first message on a socket.
@@ -41,17 +43,26 @@ func Introduce(ctx context.Context, connection socket.Socket) (Opening, error) {
 		CallID:     domain.CallID(setup.CustomParameters[constants.RelayParameterCallID]),
 		ProviderID: setup.CallSID,
 		AccountSID: setup.AccountSID,
+		Again:      setup.ConnectionType == constants.RelayReconnected,
 	}, nil
+}
+
+// GiveUp asks Twilio to take back a call that this server cannot continue.
+func GiveUp(ctx context.Context, connection socket.Socket) error {
+	return end(ctx, connection, constants.RelayHandoffBroken)
 }
 
 // Leave asks Twilio to take the call back. That ends it, unless the family is to
 // be connected.
 func Leave(ctx context.Context, connection socket.Socket, toFamily bool) error {
+	if toFamily {
+		return end(ctx, connection, constants.RelayHandoffFamily)
+	}
+	return end(ctx, connection, "")
+}
+
+func end(ctx context.Context, connection socket.Socket, handoff string) error {
 	ctx, cancel := context.WithTimeout(ctx, constants.RelayWriteTimeout)
 	defer cancel()
-	handoff := ""
-	if toFamily {
-		handoff = constants.RelayHandoffFamily
-	}
 	return socket.WriteJSON(ctx, connection, relay.NewEnd(handoff))
 }
