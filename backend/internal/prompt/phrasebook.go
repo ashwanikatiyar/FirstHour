@@ -15,6 +15,7 @@ const (
 	openingReal  = "Hi, I'm FirstHour, an AI assistant helping a family look for %s, who is missing. %s has %s. Have you seen anyone like that?"
 	openingDrill = "Hi, I'm FirstHour, an AI assistant. This is only a practice drill. We're looking for %s, who has %s. Have you seen anyone like that?"
 
+	redirectLook      = "Thank you for helping. %s often goes to %s. Could you look there first?"
 	redirectCheck     = "One moment, I have news. %s may have just been seen at %s. Could you look there now?"
 	redirectConfirmed = "One moment, I have good news. Two people have now seen %s at %s. Please head there calmly, and call 911 if anyone needs help."
 
@@ -57,7 +58,9 @@ func (English) Redirect(subject domain.Subject, redirect domain.Redirect) string
 		return fmt.Sprintf(redirectConfirmed, subject.Name, redirect.Place)
 	case domain.NewsCoach:
 		return join(fmt.Sprintf(coachApproach, subject.Name), subject.Calming, coachStay)
-	case domain.NewsLook, domain.NewsCheck:
+	case domain.NewsLook:
+		return fmt.Sprintf(redirectLook, subject.Name, redirect.Place)
+	case domain.NewsCheck:
 	}
 	return fmt.Sprintf(redirectCheck, subject.Name, redirect.Place)
 }

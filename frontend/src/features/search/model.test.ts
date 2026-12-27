@@ -17,7 +17,7 @@ const callOf = (name: string) => whole.calls.find((call) => call.name === name)!
 
 describe("a recorded drill", () => {
   it("shows news waiting while the other caller talks", () => {
-    const state = until(({ type }) => type === "redirect.ordered");
+    const state = until((event) => event.type === "redirect.ordered" && event.payload.news === "check");
     const daniel = callOf("Daniel");
     expect(waitingFor(state, daniel)?.place.name).toBe("the park gate");
     expect(linksOf(state)).toMatchObject([{ from: callOf("Rosa"), to: daniel, state: "waiting" }]);
@@ -27,10 +27,20 @@ describe("a recorded drill", () => {
 
   it("says when the news is passed on", () => {
     const daniel = callOf("Daniel");
-    const state = until((event) => event.type === "redirect.spoken" && event.payload.call_id === daniel);
+    const state = until((event) => event.type === "redirect.spoken" && event.payload.call_id === daniel && event.payload.news === "check");
     expect(state.story.map(({ text }) => text)).toContain("The agent tells Daniel about the park gate, in the middle of the call.");
     expect(waitingFor(state, daniel)).toBeUndefined();
     expect(toScene(state).routes).toMatchObject([{ known: true }]);
+  });
+
+  it("starts searchers where Walter often goes, without calling that news", () => {
+    const state = until((event) => event.type === "redirect.ordered" && event.payload.news === "look");
+    expect(state.story.at(-1)).toMatchObject({
+      text: "Walter often goes to the library, so Daniel is asked to look there first.",
+      isNews: false,
+    });
+    expect(linksOf(state)).toEqual([]);
+    expect(toScene(state).routes).toEqual([]);
   });
 
   it("explains why a prank moves nobody", () => {
@@ -67,7 +77,7 @@ describe("events outside the recording", () => {
 
   it("takes back a report when nobody was there", () => {
     const daniel = callOf("Daniel");
-    const before = until((e) => e.type === "redirect.spoken" && e.payload.call_id === daniel);
+    const before = until((e) => e.type === "redirect.spoken" && e.payload.call_id === daniel && e.payload.news === "check");
     const sighting = before.sightings.find(({ verdict }) => verdict === "check")!;
     const after = reduce(
       before,

@@ -47,6 +47,8 @@ type Landmark struct {
 	ID    LandmarkID
 	Name  string
 	Point Point
+	// Usual is true if the missing person often goes there.
+	Usual bool
 }
 
 // Searcher is a neighbor on a live call who agreed to go and look.

@@ -399,6 +399,7 @@ func TestASightingOnOnePhoneRedirectsAnother(t *testing.T) {
 
 	daniel.says("I can look near the library.")
 	daniel.hears("stay on the line")
+	daniel.hears("often goes to the library")
 	baker.says("I saw him at the park gate.")
 	baker.hears("That really helps")
 	daniel.hears("may have just been seen at the park gate")

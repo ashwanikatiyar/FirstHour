@@ -295,17 +295,34 @@ func (s *Store) SaveRedirect(_ context.Context, redirect domain.Redirect) error 
 	return nil
 }
 
+// ForgetRedirect removes an order that was never heard.
+func (s *Store) ForgetRedirect(_ context.Context, id domain.RedirectID) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.redirects = slices.DeleteFunc(s.redirects, func(redirect domain.Redirect) bool { return redirect.ID == id })
+	return nil
+}
+
+// Redirects returns every order of a search.
+func (s *Store) Redirects(_ context.Context, id domain.SearchID) ([]domain.Redirect, error) {
+	return s.redirectsWhere(func(redirect domain.Redirect) bool { return redirect.SearchID == id }), nil
+}
+
 // RedirectsFor returns every order given because of one sighting.
 func (s *Store) RedirectsFor(_ context.Context, id domain.SightingID) ([]domain.Redirect, error) {
+	return s.redirectsWhere(func(redirect domain.Redirect) bool { return redirect.SightingID == id }), nil
+}
+
+func (s *Store) redirectsWhere(match func(domain.Redirect) bool) []domain.Redirect {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	var found []domain.Redirect
 	for _, redirect := range s.redirects {
-		if redirect.SightingID == id {
+		if match(redirect) {
 			found = append(found, redirect)
 		}
 	}
-	return found, nil
+	return found
 }
 
 // Reserve sets minutes aside for a call, unless that would pass a limit.

@@ -37,6 +37,9 @@ export function describe(state: SearchState, event: EventDto): Told | undefined 
       return describeSighting(state, subject, event.payload);
     case "sighting.not_found":
       return plain(`${nameOf(state, event.payload.by)} found nobody at ${event.payload.place.name}. That report no longer counts.`);
+    case "place.empty": // a report that led nowhere is told as sighting.not_found
+      if (event.payload.news !== "look") return undefined;
+      return plain(`${nameOf(state, event.payload.call_id)} looked at ${event.payload.place.name}. ${subject} is not there.`);
     case "redirect.ordered":
       return describeOrder(state, subject, event.payload);
     case "redirect.spoken": {

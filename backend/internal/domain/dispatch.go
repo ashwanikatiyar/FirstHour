@@ -22,3 +22,16 @@ func Nearest(searchers []Searcher, to Point, exclude map[CallID]bool) []Searcher
 	})
 	return available
 }
+
+// NextUsualPlace picks the closest place the missing person often goes to that
+// nobody has been asked to look at. Places out of reach do not count.
+func NextUsualPlace(landmarks []Landmark, from Point, within float64, asked map[string]bool) (Landmark, bool) {
+	var next Landmark
+	found, nearest := false, within
+	for _, landmark := range landmarks {
+		if distance := from.DistanceTo(landmark.Point); landmark.Usual && !asked[landmark.Name] && distance <= nearest {
+			next, nearest, found = landmark, distance, true
+		}
+	}
+	return next, found
+}

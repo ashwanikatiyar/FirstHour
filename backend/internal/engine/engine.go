@@ -62,7 +62,7 @@ func (e *Engine) Start(ctx context.Context) {
 	roster := service.NewRosterService(e.store)
 
 	e.consume(ctx, constants.EventConsumerSighting, sightings.Handle, event.TypeSightingReported, event.TypePlaceEmpty)
-	e.consume(ctx, constants.EventConsumerRedirect, redirects.Handle, event.TypeSearcherAvailable, event.TypeSightingScored, event.TypeRedirectUndelivered)
+	e.consume(ctx, constants.EventConsumerRedirect, redirects.Handle, event.TypeSearcherAvailable, event.TypeSightingScored, event.TypePlaceEmpty, event.TypeRedirectUndelivered)
 	e.consume(ctx, constants.EventConsumerRoster, roster.Handle, event.TypeCallEnded)
 	if e.journal != nil {
 		journal := service.NewJournalService(e.log, e.journal, constants.JournalKeepDrills)

@@ -91,6 +91,8 @@ type (
 	PlaceEmpty struct {
 		CallID string `json:"call_id"`
 		Place  Place  `json:"place"`
+		// News is why they were there: look, or check if somebody had reported it.
+		News string `json:"news"`
 	}
 
 	// NotFound withdraws a sighting. By is the call of the searcher who looked.

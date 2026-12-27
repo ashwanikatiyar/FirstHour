@@ -54,8 +54,8 @@ func Everyone() Script {
 	}}, daniel.Lines...)
 	mei.Lines = []Line{{
 		At:     15 * time.Second,
-		Text:   "No, sorry, but I can look around the station.",
-		Answer: scripted.Answer{Reply: "That would help a lot. Please stay on the line."},
+		Text:   "I'm at the station now. No sign of him on this side, but I'll keep looking.",
+		Answer: scripted.Answer{Reply: "Thank you. Please stay on the line."},
 	}}
 	return Script{
 		Length: 75 * time.Second,

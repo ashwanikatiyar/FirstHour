@@ -61,12 +61,13 @@ func TestOneCallChangesAnother(t *testing.T) {
 		for _, order := range orders {
 			news = append(news, order.Redirect.News)
 		}
-		if want := []domain.News{domain.NewsCheck, domain.NewsConfirmed, domain.NewsThanks, domain.NewsCoach}; !slices.Equal(news, want) {
+		if want := []domain.News{domain.NewsLook, domain.NewsLook, domain.NewsCheck, domain.NewsConfirmed, domain.NewsThanks, domain.NewsCoach}; !slices.Equal(news, want) {
 			t.Fatalf("news = %v, want %v", news, want)
 		}
 		if len(spoken) != len(orders) {
 			t.Fatalf("%d redirects were heard, want %d", len(spoken), len(orders))
 		}
+		said(t, moments, "agent to Mei", "Thank you for helping. Walter often goes to the train station.")
 		said(t, moments, "agent to Daniel", "If you can see Walter now, walk up slowly from the front")
 		said(t, moments, "agent to Rosa", "One moment, I have good news. A searcher has just found Walter")
 

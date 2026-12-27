@@ -23,6 +23,10 @@ type RedirectStore interface {
 	UncheckedSighting(ctx context.Context, id domain.SearchID) (domain.Sighting, bool, error)
 	ActiveSearchers(ctx context.Context, id domain.SearchID) ([]domain.Searcher, error)
 	SaveRedirect(ctx context.Context, redirect domain.Redirect) error
+	// ForgetRedirect removes an order that was never heard.
+	ForgetRedirect(ctx context.Context, id domain.RedirectID) error
+	// Redirects returns every order of a search.
+	Redirects(ctx context.Context, id domain.SearchID) ([]domain.Redirect, error)
 	RedirectsFor(ctx context.Context, id domain.SightingID) ([]domain.Redirect, error)
 	// LeadsFollowed returns the sightings that this caller was sent to check.
 	LeadsFollowed(ctx context.Context, by domain.CallID) ([]domain.Sighting, error)
@@ -31,7 +35,8 @@ type RedirectStore interface {
 // RedirectService decides who should hear about a sighting.
 //
 // One promising report sends only the nearest searcher, so a wrong one cannot
-// pull everybody away. Once a second caller agrees, every searcher is told.
+// pull everybody away. Once a second caller agrees, every searcher is told. While
+// there is nothing to check, searchers look where the person often goes.
 type RedirectService struct {
 	log      *slog.Logger
 	store    RedirectStore
@@ -45,7 +50,8 @@ func NewRedirectService(log *slog.Logger, store RedirectStore, events event.Publ
 	return &RedirectService{log: log, store: store, events: events, lifetime: lifetime}
 }
 
-// Handle reacts to new searchers, to scored sightings and to redirects that were not heard.
+// Handle reacts to new searchers, to scored sightings, to empty places and to
+// redirects that were not heard.
 func (s *RedirectService) Handle(ctx context.Context, e event.Event) error {
 	switch payload := e.Payload.(type) {
 	case event.SearcherAvailable:
@@ -58,16 +64,22 @@ func (s *RedirectService) Handle(ctx context.Context, e event.Event) error {
 			return s.sendEveryone(ctx, payload.Sighting)
 		case domain.VerdictStored, domain.VerdictRejected:
 		}
+	case event.PlaceEmpty:
+		return s.sendOnward(ctx, e.SearchID, payload.CallID)
 	case event.RedirectUndelivered:
-		if payload.Redirect.News == domain.NewsCheck {
+		switch payload.Redirect.News {
+		case domain.NewsCheck:
 			return s.sendSomeoneElse(ctx, payload.Redirect)
+		case domain.NewsLook: // somebody else may look there later
+			return s.store.ForgetRedirect(ctx, payload.Redirect.ID)
+		case domain.NewsConfirmed, domain.NewsThanks, domain.NewsCoach:
 		}
 	}
 	return nil
 }
 
 // welcome adds a searcher. If a sighting is waiting because nobody was free,
-// they go to it at once.
+// they go to it at once. Otherwise they start with a place the person often goes to.
 func (s *RedirectService) welcome(ctx context.Context, searchID domain.SearchID, searcher domain.Searcher) error {
 	if err := s.store.AddSearcher(ctx, searchID, searcher); err != nil {
 		return fmt.Errorf("add searcher: %w", err)
@@ -77,9 +89,50 @@ func (s *RedirectService) welcome(ctx context.Context, searchID domain.SearchID,
 		return fmt.Errorf("find waiting sighting: %w", err)
 	}
 	if !waiting {
-		return nil
+		return s.suggestPlace(ctx, searchID, searcher, true)
 	}
 	return s.sendIfStillNews(ctx, sighting)
+}
+
+// sendOnward gives a searcher who found nobody the next place to look at.
+func (s *RedirectService) sendOnward(ctx context.Context, searchID domain.SearchID, callID domain.CallID) error {
+	searchers, err := s.store.ActiveSearchers(ctx, searchID)
+	if err != nil {
+		return fmt.Errorf("load searchers: %w", err)
+	}
+	for _, searcher := range searchers {
+		if searcher.CallID == callID {
+			return s.suggestPlace(ctx, searchID, searcher, false)
+		}
+	}
+	return nil
+}
+
+// suggestPlace asks a searcher to look where the person often goes, unless the
+// person was found or somebody is already looking at every such place nearby. If
+// onlyFirst is set, a searcher who has been sent anywhere keeps going there: people
+// say more than once that they are looking.
+func (s *RedirectService) suggestPlace(ctx context.Context, searchID domain.SearchID, searcher domain.Searcher, onlyFirst bool) error {
+	search, err := s.store.Search(ctx, searchID)
+	if err != nil {
+		return fmt.Errorf("load search: %w", err)
+	}
+	orders, err := s.store.Redirects(ctx, searchID)
+	if err != nil {
+		return fmt.Errorf("load redirects: %w", err)
+	}
+	asked := make(map[string]bool, len(orders))
+	for _, order := range orders {
+		if order.News.Certain() || (onlyFirst && order.CallID == searcher.CallID) {
+			return nil
+		}
+		asked[order.Place] = true
+	}
+	place, found := domain.NextUsualPlace(search.Landmarks, searcher.Position, constants.UsualPlaceWithin, asked)
+	if !found {
+		return nil
+	}
+	return s.order(ctx, domain.Sighting{SearchID: searchID, Place: place.Name, Point: place.Point}, searcher.CallID, domain.NewsLook)
 }
 
 // sendFirst sends somebody to a sighting unless somebody has been sent already.
@@ -182,6 +235,8 @@ func (s *RedirectService) candidates(ctx context.Context, sighting domain.Sighti
 	return domain.Nearest(searchers, sighting.Point, exclude), nil
 }
 
+// order tells one caller about a place. The sighting has no ID if nobody has
+// reported the person there.
 func (s *RedirectService) order(ctx context.Context, sighting domain.Sighting, to domain.CallID, news domain.News) error {
 	now := time.Now()
 	redirect := domain.Redirect{

@@ -35,6 +35,10 @@ const (
 	SightingClockTolerance        = time.Minute
 )
 
+// UsualPlaceWithin is how far, in meters, a searcher is asked to walk to a place
+// where nobody has reported the person.
+const UsualPlaceWithin = 1000.0
+
 // Limits on watching a search.
 const (
 	ViewTokenLifetime = DrillKeepFor

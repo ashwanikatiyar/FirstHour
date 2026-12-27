@@ -268,3 +268,64 @@ func TestAddingDetailDoesNotSendAnybodyTwice(t *testing.T) {
 		}
 	})
 }
+
+// Until somebody reports the person, searchers look where they often go.
+func TestSearchersStartWithUsualPlaces(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		f := setUp(t)
+		f.must(f.store.SaveSearch(t.Context(), domain.Search{ID: "srch_2", Landmarks: []domain.Landmark{
+			{Name: "the shop", Point: north(100)}, // near, but nowhere special
+			{Name: "the library", Point: north(300), Usual: true},
+			{Name: "the church", Point: north(700), Usual: true},
+			{Name: "the lake", Point: north(5000), Usual: true}, // too far to walk
+		}}))
+		handle := func(payload event.Payload) (sent string) {
+			f.must(f.redirects.Handle(t.Context(), event.Event{SearchID: "srch_2", Payload: payload}))
+			for e, more := f.next(); more; e, more = f.next() {
+				if p, ok := e.Payload.(event.RedirectOrdered); ok {
+					sent += string(p.Redirect.CallID) + " to " + p.Redirect.Place + " " + string(p.Redirect.News)
+				}
+			}
+			return sent
+		}
+		offer := func(id domain.CallID) event.Payload {
+			return event.SearcherAvailable{Searcher: domain.Searcher{CallID: id, Position: origin}}
+		}
+		empty := func(id domain.CallID) event.Payload { return event.PlaceEmpty{CallID: id} }
+		lost := func(id domain.CallID) event.Payload {
+			orders, err := f.store.Redirects(t.Context(), "srch_2")
+			f.must(err)
+			for _, order := range orders {
+				if order.CallID == id {
+					return event.RedirectUndelivered{Redirect: order, Reason: event.UndeliveredCallEnded}
+				}
+			}
+			t.Fatalf("%s was never sent anywhere", id)
+			return nil
+		}
+		for i, step := range []struct {
+			what func(domain.CallID) event.Payload
+			who  domain.CallID
+			want string
+		}{
+			{offer, "ana", "ana to the library look"},
+			{offer, "ana", ""}, // says again that she is looking
+			{offer, "ben", "ben to the church look"},
+			{offer, "cem", ""}, // every place nearby is taken
+			{empty, "ana", ""}, // still taken
+			{lost, "ana", ""},  // the library was never looked at
+			{offer, "dee", "dee to the library look"},
+			{lost, "ben", ""}, // and neither was the church
+			{empty, "dee", "dee to the church look"},
+		} {
+			if got := handle(step.what(step.who)); got != step.want {
+				t.Fatalf("step %d: %q, want %q", i+1, got, step.want)
+			}
+		}
+		f.must(f.store.SaveRedirect(t.Context(), domain.Redirect{SearchID: "srch_2", News: domain.NewsConfirmed}))
+		f.must(f.store.SaveSearch(t.Context(), domain.Search{ID: "srch_2", Landmarks: []domain.Landmark{{Name: "the park", Usual: true}}}))
+		if got := handle(offer("eve")); got != "" {
+			t.Errorf("%q, although the person was found", got)
+		}
+	})
+}
