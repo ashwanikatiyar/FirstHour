@@ -1,6 +1,6 @@
 # FirstHour architecture
 
-Last updated December 25, 2026
+Last updated December 26, 2026
 
 FirstHour is a phone agent that calls opted-in neighbors in parallel to find a missing person with dementia, and lets a sighting on one live call redirect another. The backend is a layered Go service, the frontend is a layered Next.js app, and everything runs on free tiers.
 
@@ -207,9 +207,9 @@ The map and the database never sit on this path. The state of a live search is k
 
 | Failure | Response |
 | --- | --- |
-| Relay connection drops | Now: an apology, and the call ends. Planned: Twilio reconnects and replays recent messages; the session reloads its state from the registry |
+| Relay connection drops | Twilio connects again within seconds and the same conversation goes on. Sentences that are sent twice count once. If it does not come back, the call ends |
 | AI is slow or down | After a timeout, the agent asks one fixed question and keeps the call going |
-| Server restarts | Now: live calls end properly, and minutes and records are kept. Planned: active searches are restored from the database and searchers are called back |
+| Server restarts | Live calls end properly, and minutes, records and neighbors are kept. A search that was running is lost and must be started again; restoring it is not built |
 | Caller goes silent | The session runs its own timer, asks once if they are there, then ends politely |
 
 ## API and message contracts
@@ -220,21 +220,21 @@ The public API is versioned under `/api/v1`, and every body is a named DTO.
 | --- | --- | --- | --- |
 | `POST /api/v1/drills` | Start a practice search, with everyone, only helpers or nobody simulated | `CreateDrill` | `Drill` with a code and a view token |
 | `GET /api/v1/phone` | The number to call, and whether calls are taken | None | `Phone` |
-| `POST /api/v1/searches` | Start a real search | `CreateSearchRequest` | `SearchResponse` |
-| `GET /api/v1/searches/{id}` | Current state for the map | None | `SearchResponse` |
-| `GET /api/v1/searches/{id}/events` | Timeline, in pages | Cursor and limit | `EventPageResponse` |
-| `POST /api/v1/searches/{id}/close` | End a search | `CloseSearchRequest` | `SearchResponse` |
-| `POST /api/v1/neighbors` | Opt in, with recorded consent | `EnrollNeighborRequest` | `NeighborResponse` |
-| `DELETE /api/v1/neighbors/me` | Opt out and delete data | None | No content |
+| `GET /api/v1/community` | What neighbors can join, and the consent text | None | `Community` |
+| `POST /api/v1/neighbors` | Begin to join. It is finished by phone | `CreateNeighbor` | `SignUp` with a code |
+| `POST /api/v1/searches` | Start a real search, or return to it | `StartSearch` | `Search` with a view token |
+| `POST /api/v1/searches/{id}/close` | End a real search | `CloseSearch`, with the view token | No content |
 | `GET /ws/v1/searches/{id}` | Everything that happened in a drill, then everything new | `Watch`, with the view token | `Envelope` messages |
-| `POST /twilio/voice/code` | Connect a caller to the drill whose code they entered | Twilio form | TwiML |
+| `POST /twilio/voice/code` | Connect a caller to a drill, or let a neighbor join or leave | Twilio form | TwiML |
 | `POST /twilio/voice/inbound` | Answer an incoming call | Twilio form | TwiML |
 | `POST /twilio/voice/relay-ended` | Next step after the agent leaves a call | Twilio form | TwiML |
+| `POST /twilio/voice/family` | Greet a relative, who presses a key to be connected | Twilio form | TwiML |
+| `POST /twilio/voice/family-joined`, `/family-ended` | The relative is on the line; the relative has left | Twilio form | TwiML |
 | `POST /twilio/voice/status` | Call status changes | Twilio form | No content |
 | `GET /twilio/relay` | Conversation Relay socket | Relay messages | Relay messages |
 | `GET /healthz`, `GET /readyz` | Process alive; dependencies ready | None | `HealthResponse` |
 
-A judge can start from the page or just dial. The page shows a short drill code to enter on the keypad, which links the call to that map. A call without a code starts its own drill. The routes for real searches, neighbors and the timeline arrive with push 4.
+A judge can start from the page or just dial. The page shows a short drill code to enter on the keypad, which links the call to that map. A call without a code starts its own drill. A neighbor who calls back during a real search joins it without a code. Drill codes, sign-up codes and the code for leaving come from different ranges, so one code never means two things.
 
 Every error has one shape, so the frontend handles errors in one place:
 
@@ -262,20 +262,19 @@ Live map messages share one envelope, with a version and a sequence number so a 
 }
 ```
 
-Event types: `search.started`, `call.started`, `call.ended`, `voice.changed`, `line.spoken`, `searcher.available`, `sighting.reported`, `sighting.scored`, `redirect.ordered`, `redirect.spoken`, `redirect.undelivered`, `place.empty`, `sighting.not_found`, `person.found`, `family.joined`, `search.closed`.
+A redirect says what kind of news it is: `look` (a usual place, nobody reported it), `check`, `confirmed`, `thanks`, `coach` (how to stay with the person) or `family` (the finder is about to be connected).
+
+Event types: `search.started`, `call.started`, `call.ended`, `voice.changed`, `line.spoken`, `searcher.available`, `sighting.reported`, `sighting.scored`, `redirect.ordered`, `redirect.spoken`, `redirect.undelivered`, `place.empty`, `sighting.not_found`, `family.joined`, `neighbor.left`, `search.closed`.
 
 ## Data model
 
-Postgres holds nine tables, and a search is the parent of everything that happens during it. `searches`, `calls`, `sightings`, `search_events` and `call_usage` exist now. The other four arrive with enrollment in push 4.
+Postgres holds six tables, and a search is the parent of everything that happens during it. The community itself (its places, the people it looks after, their family contacts and passphrases) is a file that only the operator can write. Tables for many communities come with the first second one.
 
 | Table | Holds | Key fields |
 | --- | --- | --- |
-| `organizations` | A care home or campus | name, center point, time zone |
-| `profiles` | A person who may go missing, registered in advance | organization, description, calming tips, family contact, passphrase hash |
-| `known_places` | Places that person tends to go | profile, label, point, priority |
-| `neighbors` | People who opted in | encrypted phone, phone lookup hash, language, home point, consent time and text version |
-| `searches` | One search or drill | profile, status, last seen point and time, is drill |
-| `calls` | One phone call in a search | search, neighbor, role, status, language, start and end |
+| `neighbors` | People who opted in | encrypted phone, phone lookup hash, language, closest known place, consent time and text version |
+| `searches` | One search or drill | description, last seen point and time, is drill |
+| `calls` | One phone call in a search | search, start and end |
 | `sightings` | One reported sighting | search, call, point, seen at, direction, clothing match, score, status |
 | `search_events` | Append-only timeline used by the map and replay | search, sequence, type, payload |
 
@@ -306,6 +305,7 @@ No literal value that could change or repeat appears inside a handler, service o
 | --- | --- | --- |
 | Secrets | Environment only, never in git | Twilio auth token, AI key, database URL, encryption key |
 | Settings that vary by environment | `config`, typed and checked at startup | Port, public URL, AI model, allowed origins, call budget, log level |
+| A real community | A file named by `COMMUNITY_FILE`, never in git | Places, people, family contacts, passphrase hashes |
 | Fixed values | `constants`, one file per topic | Route paths, header names, event names, page sizes, socket limits |
 | Business thresholds | `config`, with a default in `constants` | Score cutoffs, walking speed, searchers per sighting |
 | Agent wording | `prompt`, versioned files | Opening line, redirect cue, coaching text |
@@ -330,6 +330,8 @@ The worst misuse is someone pretending a person is missing in order to find them
 | Caller tricks the AI with instructions | Speech is treated as data. The AI can only fill a fixed set of fields, and Go code decides what happens |
 | Fake Twilio requests | Signature checked on every webhook and on the [relay socket handshake](https://www.twilio.com/docs/voice/conversationrelay/onboarding) |
 | Someone runs up the phone bill | Dialing only to opted-in numbers, a limit per call, a daily minute budget and an off switch |
+| Somebody signs up another person’s phone | The website never asks for a number. Joining needs a call from that phone, with a code |
+| Somebody guesses a passphrase | Five tries in ten minutes per visitor, and a slow hash |
 | Stolen database | Phone numbers encrypted, with a separate keyed hash for lookup |
 | Open map link | View tokens are signed, expire, and cover one search only |
 
@@ -342,18 +344,19 @@ The worst misuse is someone pretending a person is missing in order to find them
 5. Only the family contact can end a search as found.
 6. A drill is announced as a drill, uses a fictional person, and labels simulated neighbors as simulated.
 
-Calls are not recorded. Drill data is deleted after 24 hours and real search data after 30 days, and both periods are settings. US rules require [prior consent for AI-voice calls](https://www.fcc.gov/node/261899), so consent text, version and time are stored for every neighbor.
+The family’s private talk with the finder is not heard by the agent at all: it leaves the call first. In a real search, nothing people say is sent to the page. Calls are not recorded. Drill data is deleted after 24 hours and real search data after 30 days, and both periods are settings. US rules require [prior consent for AI-voice calls](https://www.fcc.gov/node/261899), so consent text, version and time are stored for every neighbor.
 
 ## Frontend architecture
 
-The frontend is a small Next.js and TypeScript app with four pages, layered the same way as the backend.
+The frontend is a small Next.js and TypeScript app with five pages, layered the same way as the backend.
 
 | Page | For | Shows |
 | --- | --- | --- |
 | `/` | Judges | What it is, the number to call and a Start drill button |
 | `/search` | Judges and family | Live 3D map, call cards, and the moment one call changes another |
-| `/replay` | Judges, after a drill | Timeline of what their own words changed |
-| `/enroll` | Neighbors | Opt-in form with the consent text |
+| `/replay` | Judges | Their own drill, or a recorded one that needs no server, with a button to jump to the next change |
+| `/join` | Neighbors | Consent and a code to confirm by phone. In the public demo, how that works |
+| `/family` | Families | Start a real search. In the public demo, how that is protected |
 
 | Layer | Folder | Does | Must not |
 | --- | --- | --- | --- |

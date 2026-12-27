@@ -40,7 +40,7 @@ Add these to `firsthour-api` under **Environment**. Never put them anywhere else
 | `AI_API_KEY`, `AI_MODEL` | The model that did best in `make aicheck` |
 | `CALL_DAILY_MINUTES`, `CALL_TOTAL_MINUTES` | What the credit allows. One minute of talk between two phones counts twice |
 
-Leave `CALL_NEIGHBORS` empty, so a stranger can never make this server call anybody.
+Leave `CALL_NEIGHBORS` and `CALL_FAMILY` empty, so a stranger can never make this server call anybody.
 
 Then point the Twilio number at this server, both with `HTTP POST`:
 
