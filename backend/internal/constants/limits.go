@@ -72,8 +72,21 @@ const (
 	DrillCleanEvery  = time.Minute
 	DrillHelpersStay = 20 * time.Second // after the last real caller has left
 	DrillMost        = 100
-	DrillCodes       = 10_000
-	DrillCodeFormat  = "%04d"
-	DrillCodeLength  = 4
-	DrillCodeTries   = 3 // times a caller may enter a code
+	DrillFirstCode   = 1000
+	DrillCodes       = 8000
+)
+
+// Codes that callers enter on their phone. Drills and sign-ups use different
+// ranges, so a code can only ever mean one thing.
+const (
+	PhoneCodeFormat = "%04d"
+	PhoneCodeLength = 4
+	PhoneCodeTries  = 3 // times a caller may enter one
+	// LeaveCode takes a neighbor off the list. It is part of the consent text.
+	LeaveCode = "0000"
+
+	SignUpFirstCode = 9000
+	SignUpCodes     = 1000
+	SignUpMost      = 300 // waiting at the same time
+	SignUpOpenFor   = 15 * time.Minute
 )

@@ -15,10 +15,12 @@ import (
 	"github.com/ashwanikatiyar/FirstHour/backend/internal/constants"
 	"github.com/ashwanikatiyar/FirstHour/backend/internal/domain"
 	"github.com/ashwanikatiyar/FirstHour/backend/internal/drill"
+	"github.com/ashwanikatiyar/FirstHour/backend/internal/dto/response"
 	"github.com/ashwanikatiyar/FirstHour/backend/internal/engine"
 	"github.com/ashwanikatiyar/FirstHour/backend/internal/handler"
 	"github.com/ashwanikatiyar/FirstHour/backend/internal/integration/telephony/twilio"
 	"github.com/ashwanikatiyar/FirstHour/backend/internal/middleware"
+	"github.com/ashwanikatiyar/FirstHour/backend/internal/prompt"
 	"github.com/ashwanikatiyar/FirstHour/backend/internal/repository/memory"
 	"github.com/ashwanikatiyar/FirstHour/backend/internal/repository/postgres"
 	"github.com/ashwanikatiyar/FirstHour/backend/internal/route"
@@ -75,17 +77,28 @@ func New(cfg config.Config, log *slog.Logger, changes ...Option) (*App, error) {
 		OpenFor: constants.DrillOpenFor, KeepFor: constants.DrillKeepFor, Most: constants.DrillMost,
 	})
 
+	enrollment, err := app.openCommunity(store)
+	if err != nil {
+		return nil, err
+	}
 	tokens := signer.New() // drills live in memory, so their tokens may end with the process too
 	handlers := route.Handlers{
 		Health:       handler.NewHealth(log, checkers...),
 		Drill:        handler.NewDrill(log, app.drills, tokens, nil, ""),
+		Community:    handler.NewCommunity(log, nil, response.Consent{}, ""),
 		Watch:        handler.NewWatch(log, timeline, tokens, []string{cfg.HTTP.WebsiteURL}),
 		AllowWebsite: middleware.AllowOrigin(cfg.HTTP.WebsiteURL),
 		LimitDrills:  middleware.Limit(ratelimit.New(constants.DrillsPerVisitor, constants.VisitorPeriod), cfg.HTTP.Proxies),
 		LimitReads:   middleware.Limit(ratelimit.New(constants.ReadsPerVisitor, constants.VisitorPeriod), cfg.HTTP.Proxies),
 	}
 	if cfg.Twilio.Enabled() {
-		app.voice = NewVoice(cfg, log, app.engine, store, usage, app.drills, tokens, chosen.twilioAPI)
+		var signUps handler.SignUps
+		if enrollment != nil {
+			signUps = enrollment
+			consent := response.Consent{Version: prompt.ConsentVersion, Text: prompt.Consent(enrollment.Community().Name)}
+			handlers.Community = handler.NewCommunity(log, enrollment, consent, cfg.Twilio.From.E164())
+		}
+		app.voice = NewVoice(cfg, log, app.engine, store, usage, app.drills, tokens, signUps, chosen.twilioAPI)
 		handlers.Drill = handler.NewDrill(log, app.drills, tokens, app.voice.budget, cfg.Twilio.From.E164())
 		handlers.Twilio = app.voice.Handler()
 		handlers.TwilioOnly = middleware.TwilioOnly(log, cfg.HTTP.PublicURL, twilio.NewVerifier(cfg.Twilio.AuthToken.Reveal()))

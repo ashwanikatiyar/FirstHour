@@ -24,6 +24,8 @@ type Store struct {
 	usage     map[domain.CallID]domain.Usage
 	drills    map[domain.SearchID]domain.Drill
 	families  map[domain.SearchID]bool // whose family is being connected
+	neighbors []domain.Neighbor
+	signUps   map[string]domain.SignUp
 }
 
 type scored struct {
@@ -50,6 +52,7 @@ func NewStore() *Store {
 		usage:     make(map[domain.CallID]domain.Usage),
 		drills:    make(map[domain.SearchID]domain.Drill),
 		families:  make(map[domain.SearchID]bool),
+		signUps:   make(map[string]domain.SignUp),
 	}
 }
 

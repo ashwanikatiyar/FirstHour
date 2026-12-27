@@ -7,6 +7,7 @@ const (
 	IDPrefixCall     = "call"
 	IDPrefixSighting = "sight"
 	IDPrefixRedirect = "rdir"
+	IDPrefixNeighbor = "nbor"
 )
 
 // Log field names.

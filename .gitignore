@@ -3,12 +3,16 @@
 .env.*
 !.env.example
 
+# real people and places
+/community.json
+
 # build output
 /backend/bin/
 /backend/server
 /backend/simulate
 /backend/aicheck
 /backend/migrate
+/backend/secrets
 *.test
 *.out
 coverage.*

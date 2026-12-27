@@ -1,7 +1,7 @@
 BACKEND := backend
 FRONTEND := frontend
 
-.PHONY: help web web-setup web-check run simulate aicheck migrate build test lint fmt check
+.PHONY: help web web-setup web-check run simulate aicheck phone-key passphrase migrate build test lint fmt check
 
 help: ## List the available commands
 	@grep -E '^[a-z-]+:.*##' $(MAKEFILE_LIST) | awk -F ':.*## ' '{printf "  %-10s %s\n", $$1, $$2}'
@@ -24,6 +24,12 @@ simulate: ## Play a practice search with simulated calls (about a minute)
 
 aicheck: ## Measure how well the AI model in .env understands callers
 	@set -a; [ ! -f .env ] || . ./.env; set +a; cd $(BACKEND) && go run ./cmd/aicheck
+
+phone-key: ## Make a new PHONE_KEY for .env
+	@cd $(BACKEND) && go run ./cmd/secrets phone-key
+
+passphrase: ## Turn a family's passphrase into a hash for the community file
+	@printf 'Passphrase (it stays hidden): '; stty -echo; read -r phrase; stty echo; printf '\n'; cd $(BACKEND) && printf '%s\n' "$$phrase" | go run ./cmd/secrets passphrase
 
 migrate: ## Bring the database in .env up to date
 	@set -a; [ ! -f .env ] || . ./.env; set +a; cd $(BACKEND) && go run ./cmd/migrate

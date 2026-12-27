@@ -39,6 +39,11 @@ type FamilyConnector interface {
 	FamilyLeft(ctx context.Context, providerID string, lasted time.Duration) (talked bool, err error)
 }
 
+// SignUps handles codes about joining and leaving the list of neighbors.
+type SignUps interface {
+	Enter(ctx context.Context, code string, from domain.PhoneNumber) (service.SignUpOutcome, error)
+}
+
 // PhoneCalls is what the handler asks of the call service.
 type PhoneCalls interface {
 	CallAnswerer
@@ -57,6 +62,8 @@ type Announcements struct {
 	WrongCode string
 	Closed    string // calls are switched off, or today's minutes are used up
 	Broken    string // something went wrong
+	// SignUp answers each outcome of joining or leaving.
+	SignUp map[service.SignUpOutcome]string
 	// FamilyMissed is for a finder whose family contact did not answer.
 	FamilyMissed string
 	// FamilyGreeting is for the relative, before they are connected.
@@ -80,12 +87,13 @@ type Twilio struct {
 	log      *slog.Logger
 	calls    PhoneCalls
 	lines    LineRunner
+	signUps  SignUps // nil when this server has no community
 	settings TwilioSettings
 }
 
 // NewTwilio builds the handler.
-func NewTwilio(log *slog.Logger, calls PhoneCalls, lines LineRunner, settings TwilioSettings) *Twilio {
-	return &Twilio{log: log, calls: calls, lines: lines, settings: settings}
+func NewTwilio(log *slog.Logger, calls PhoneCalls, lines LineRunner, signUps SignUps, settings TwilioSettings) *Twilio {
+	return &Twilio{log: log, calls: calls, lines: lines, signUps: signUps, settings: settings}
 }
 
 // Inbound greets an incoming call and asks for a drill code. Like every answer
@@ -111,10 +119,13 @@ func (h *Twilio) Code(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	if done := h.signUp(w, r, webhook); done {
+		return
+	}
 	attempt, _ := strconv.Atoi(r.URL.Query().Get(constants.QueryAttempt)) // signed, so it is our own number
 	call, err := h.calls.Choose(r.Context(), webhook.CallSID, webhook.Digits)
 	if apperror.CodeOf(err) == apperror.CodeNotFound && webhook.Digits != "" {
-		if attempt < constants.DrillCodeTries {
+		if attempt < constants.PhoneCodeTries {
 			h.instruct(w, r, twiml.AskForCode(h.settings.Words.WrongCode, h.codeURL(attempt+1)))
 			return
 		}
@@ -125,6 +136,25 @@ func (h *Twilio) Code(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	h.instruct(w, r, h.settings.Agent.Connect(string(call.ID)))
+}
+
+// signUp answers a caller who joins or leaves. It returns false if their code is
+// about something else.
+func (h *Twilio) signUp(w http.ResponseWriter, r *http.Request, webhook dto.Voice) (done bool) {
+	if h.signUps == nil || webhook.Digits == "" {
+		return false
+	}
+	from, _ := domain.ParsePhoneNumber(webhook.From) // not set if the number is hidden
+	outcome, err := h.signUps.Enter(r.Context(), webhook.Digits, from)
+	switch {
+	case err != nil:
+		h.turnAway(w, r, err)
+	case outcome == service.SignUpNone:
+		return false
+	default:
+		h.instruct(w, r, twiml.Goodbye(h.settings.Words.SignUp[outcome]))
+	}
+	return true
 }
 
 func (h *Twilio) codeURL(attempt int) string {

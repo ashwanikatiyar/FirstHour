@@ -21,7 +21,8 @@ type Config struct {
 	Twilio Twilio
 	AI     AI
 	// Database is where the permanent record is kept.
-	Database Database
+	Database  Database
+	Community Community
 }
 
 // App holds settings for the process as a whole.
@@ -82,6 +83,15 @@ type Twilio struct {
 // Database holds the settings of the permanent record. Without an address,
 // everything is forgotten when the server stops.
 type Database struct{ Address Secret }
+
+// Community holds the settings for calling real neighbors about a real person.
+// Without them, this server only runs drills.
+type Community struct {
+	// File describes the places and the people the community looks after.
+	File string
+	// PhoneKey encrypts the neighbors' numbers.
+	PhoneKey Secret
+}
 
 // AI chooses the model that understands callers.
 type AI struct {
@@ -160,6 +170,11 @@ func Load(lookup Lookup) (Config, error) {
 	}
 	if cfg.Call.MaxLength < constants.ShortestCall {
 		r.fail(constants.EnvCallMaxLength, "must be at least "+constants.ShortestCall.String())
+	}
+	cfg.Community = Community{File: r.text(constants.EnvCommunityFile, ""), PhoneKey: NewSecret(r.text(constants.EnvPhoneKey, ""))}
+	r.together("a community", constants.EnvCommunityFile, constants.EnvPhoneKey)
+	if cfg.Community.File != "" && !cfg.Twilio.Enabled() {
+		r.fail(constants.EnvTwilioAuthToken, "is needed for a community, because neighbors sign up by phone")
 	}
 	r.together("real calls", constants.EnvPublicURL, constants.EnvTwilioAccountSID, constants.EnvTwilioAuthToken, constants.EnvTwilioPhoneNumber)
 	if err := r.err(); err != nil {

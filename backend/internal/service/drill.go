@@ -2,10 +2,8 @@ package service
 
 import (
 	"context"
-	"crypto/rand"
 	"fmt"
 	"log/slog"
-	"math/big"
 	"sync"
 	"time"
 
@@ -61,7 +59,11 @@ func (s *DrillService) Create(ctx context.Context, cast domain.Cast) (domain.Dri
 	if len(others) >= s.limits.Most {
 		return domain.Drill{}, apperror.New(apperror.CodeUnavailable, "Too many drills are running. Please try again in a few minutes.")
 	}
-	code, err := unusedCode(others)
+	used := make(map[string]bool, len(others))
+	for _, other := range others {
+		used[other.Code] = true
+	}
+	code, err := unusedCode(constants.DrillFirstCode, constants.DrillCodes, used)
 	if err != nil {
 		return domain.Drill{}, err
 	}
@@ -126,20 +128,4 @@ func (s *DrillService) closeOld(ctx context.Context) error {
 		}
 	}
 	return nil
-}
-
-func unusedCode(drills []domain.Drill) (string, error) {
-	used := make(map[string]bool, len(drills))
-	for _, drill := range drills {
-		used[drill.Code] = true
-	}
-	for {
-		number, err := rand.Int(rand.Reader, big.NewInt(constants.DrillCodes))
-		if err != nil {
-			return "", fmt.Errorf("choose a code: %w", err)
-		}
-		if code := fmt.Sprintf(constants.DrillCodeFormat, number); !used[code] {
-			return code, nil
-		}
-	}
 }

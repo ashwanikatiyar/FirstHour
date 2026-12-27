@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"fmt"
+	"io/fs"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -16,6 +17,7 @@ import (
 	"github.com/ashwanikatiyar/FirstHour/backend/internal/event"
 	"github.com/ashwanikatiyar/FirstHour/backend/internal/repository/postgres"
 	"github.com/ashwanikatiyar/FirstHour/backend/internal/repository/postgres/pgtest"
+	"github.com/ashwanikatiyar/FirstHour/backend/internal/shared/sealer"
 	"github.com/ashwanikatiyar/FirstHour/backend/migrations"
 )
 
@@ -85,8 +87,12 @@ func TestMigrationsRunOnceEvenIfStartedTogether(t *testing.T) {
 		})
 	}
 	group.Wait()
-	if applied.Load() != 3 {
-		t.Errorf("%d migrations were applied, want 3", applied.Load())
+	files, err := fs.Glob(migrations.Files, "*.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if int(applied.Load()) != len(files) {
+		t.Errorf("%d migrations were applied, want each of the %d once", applied.Load(), len(files))
 	}
 
 	broken := fstest.MapFS{"9001_good.sql": {Data: []byte("CREATE TABLE extra (id int)")}, "9002_bad.sql": {Data: []byte("CREATE nonsense")}}
@@ -217,5 +223,41 @@ func TestTheRecordHoldsAWholeSearch(t *testing.T) {
 	}
 	if count(t, inside, `SELECT count(*) FROM call_usage`) != 1 {
 		t.Error("deleting a drill also deleted its call minutes")
+	}
+}
+
+func TestNeighborsAreKeptWithoutReadableNumbers(t *testing.T) {
+	db, inside := open(t)
+	key, err := sealer.New(sealer.NewSecret())
+	if err != nil {
+		t.Fatal(err)
+	}
+	neighbors := postgres.NewNeighbors(db, key)
+	phone, _ := domain.ParsePhoneNumber("+18165550121")
+	agreed := domain.Consent{Version: "2027-01", At: time.Now().Truncate(time.Millisecond)}
+	ana := domain.Neighbor{ID: "nbor_1", Phone: phone, Language: domain.Spanish, Near: "library", Consent: agreed}
+	moved := ana
+	moved.ID, moved.Near = "nbor_2", "station"
+	for _, neighbor := range []domain.Neighbor{ana, moved} { // the same phone signs up twice
+		if err := neighbors.SaveNeighbor(t.Context(), neighbor); err != nil {
+			t.Fatal(err)
+		}
+	}
+	all, err := neighbors.Neighbors(t.Context())
+	if err != nil || len(all) != 1 {
+		t.Fatalf("Neighbors() = %v, %v, want one", all, err)
+	}
+	found, known, err := neighbors.NeighborByPhone(t.Context(), phone)
+	if err != nil || !known || found.ID != "nbor_2" || found.Near != "station" || found.Phone != phone || !found.Consent.At.Equal(agreed.At) {
+		t.Errorf("found %+v, %v, %v", found, known, err)
+	}
+	if count(t, inside, `SELECT count(*) FROM neighbors WHERE position('5550121' in encode(phone, 'escape')) > 0`) != 0 {
+		t.Error("the number can be read in the database")
+	}
+	if left, err := neighbors.DeleteNeighbor(t.Context(), "nbor_2"); err != nil || !left {
+		t.Errorf("DeleteNeighbor() = %v, %v", left, err)
+	}
+	if _, known, err := neighbors.NeighborByPhone(t.Context(), phone); err != nil || known {
+		t.Errorf("still on the list after leaving: %v, %v", known, err)
 	}
 }

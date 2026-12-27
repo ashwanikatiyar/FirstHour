@@ -111,12 +111,12 @@ func (a Agent) Connect(callID string) Response {
 	}}
 }
 
-// AskForCode says words and waits for a drill code. If the caller presses
+// AskForCode says words and waits for a four-digit code. If the caller presses
 // nothing, the call moves to the same address without digits.
 func AskForCode(words, address string) Response {
 	return Response{
 		Gather: &Gather{
-			Action: address, Input: constants.GatherKeys, NumDigits: constants.DrillCodeLength,
+			Action: address, Input: constants.GatherKeys, NumDigits: constants.PhoneCodeLength,
 			Timeout: int(constants.GatherTimeout.Seconds()), Say: words,
 		},
 		Redirect: address,

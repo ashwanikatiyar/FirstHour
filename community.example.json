@@ -1,0 +1,22 @@
+{
+  "name": "Maple Hollow",
+  "places": [
+    { "id": "library", "name": "the library", "lat": 39.0333, "lng": -94.5754, "names": { "es": "la biblioteca", "hi": "पुस्तकालय" } },
+    { "id": "park_gate", "name": "the park gate", "lat": 39.0363, "lng": -94.5783, "names": { "es": "la puerta del parque", "hi": "पार्क का गेट" } },
+    { "id": "station", "name": "the train station", "lat": 39.0246, "lng": -94.5835, "names": { "es": "la estación de tren", "hi": "रेलवे स्टेशन" } }
+  ],
+  "people": [
+    {
+      "id": "walter-h",
+      "name": "Walter",
+      "looks": "white hair and glasses",
+      "calming": "He was a mail carrier for forty years, so ask him about his route.",
+      "descriptions": {
+        "es": { "name": "Walter", "looks": "gafas y tiene el pelo blanco", "calming": "Fue cartero durante cuarenta años, así que pregúntele por su ruta." }
+      },
+      "usual_places": ["library", "station"],
+      "family": { "name": "Grace", "phone": "+18165550123" },
+      "passphrase_hash": "make it with: make passphrase"
+    }
+  ]
+}

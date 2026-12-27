@@ -9,11 +9,13 @@ const (
 	RouteLiveness  = "GET /healthz"
 	RouteReadiness = "GET /readyz"
 
-	RouteAPIOptions  = "OPTIONS /api/v1/"
-	RouteDrillCreate = "POST /api/v1/drills"
-	RoutePhone       = "GET /api/v1/phone"
-	RouteWatch       = "GET /ws/v1/searches/{id}"
-	PathValueID      = "id"
+	RouteAPIOptions   = "OPTIONS /api/v1/"
+	RouteDrillCreate  = "POST /api/v1/drills"
+	RoutePhone        = "GET /api/v1/phone"
+	RouteCommunity    = "GET /api/v1/community"
+	RouteNeighborJoin = "POST /api/v1/neighbors"
+	RouteWatch        = "GET /ws/v1/searches/{id}"
+	PathValueID       = "id"
 
 	RouteVoiceInbound = "POST " + PathVoiceInbound
 	RouteVoiceCode    = "POST " + PathVoiceCode

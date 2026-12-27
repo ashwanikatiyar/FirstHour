@@ -31,6 +31,7 @@ type Voice struct {
 	engine       *engine.Engine
 	calls        *service.CallService
 	budget       *service.BudgetService
+	signUps      handler.SignUps // nil without a community
 	understander session.Understander
 
 	mu      sync.Mutex
@@ -41,10 +42,10 @@ type Voice struct {
 
 // NewVoice connects the phone account to the engine. APIURL is where Twilio's
 // API lives, which tests replace.
-func NewVoice(cfg config.Config, log *slog.Logger, running *engine.Engine, store service.CallStore, usage service.UsageStore, drills *service.DrillService, alias service.Aliaser, apiURL string) *Voice {
+func NewVoice(cfg config.Config, log *slog.Logger, running *engine.Engine, store service.CallStore, usage service.UsageStore, drills *service.DrillService, alias service.Aliaser, signUps handler.SignUps, apiURL string) *Voice {
 	webhook := func(path string) string { return publicAddress(cfg.HTTP.PublicURL, cfg.HTTP.PublicURL.Scheme, path) }
 	v := &Voice{
-		log: log, engine: running, stop: make(chan struct{}), understander: NewUnderstander(cfg.AI),
+		log: log, engine: running, signUps: signUps, stop: make(chan struct{}), understander: NewUnderstander(cfg.AI),
 		settings: handler.TwilioSettings{
 			AccountSID: cfg.Twilio.AccountSID,
 			Agent: twiml.Agent{
@@ -61,6 +62,9 @@ func NewVoice(cfg config.Config, log *slog.Logger, running *engine.Engine, store
 			},
 			Words: handler.Announcements{
 				AskCode: prompt.AskCode, WrongCode: prompt.WrongCode, Closed: prompt.Closed, Broken: prompt.Broken,
+				SignUp: map[service.SignUpOutcome]string{
+					service.SignUpDone: prompt.SignedUp, service.SignUpLeft: prompt.SignedOut, service.SignUpHiddenNumber: prompt.NumberHidden,
+				},
 				FamilyMissed: prompt.FamilyMissed, FamilyGreeting: prompt.FamilyGreeting,
 			},
 		},
@@ -90,7 +94,7 @@ func NewUnderstander(cfg config.AI) session.Understander {
 
 // Handler answers Twilio's requests.
 func (v *Voice) Handler() *handler.Twilio {
-	return handler.NewTwilio(v.log, v.calls, v, v.settings)
+	return handler.NewTwilio(v.log, v.calls, v, v.signUps, v.settings)
 }
 
 // RunLine holds the conversation on one relay socket, until either side ends it.
