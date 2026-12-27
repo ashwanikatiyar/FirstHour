@@ -2,6 +2,7 @@ import Link from "next/link";
 import { Notice } from "@/components/Notice";
 import { ROUTES } from "@/constants/routes";
 import { type WatchLink, toWatchLink } from "@/mappers/watchLink";
+import { EndSearch } from "./EndSearch";
 import { JoinByPhone } from "./JoinByPhone";
 import styles from "./SearchScreen.module.css";
 import { SearchView } from "./SearchView";
@@ -54,6 +55,7 @@ export function SearchScreen({ link }: { link: WatchLink }) {
       }
     >
       {showCode && <JoinByPhone code={code} cast={cast} />}
+      {!isDrill && connection !== "ended" && <EndSearch search={link} name={state.subject?.name} />}
     </SearchView>
   );
 }

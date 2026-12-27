@@ -1,0 +1,16 @@
+.emergency {
+  padding: 0.875rem 1rem;
+  background: var(--ink);
+  color: var(--paper);
+}
+
+.rules {
+  display: grid;
+  gap: 1rem;
+  padding-left: 1.25rem;
+  list-style: disc;
+}
+
+.rules li {
+  max-width: 36rem;
+}

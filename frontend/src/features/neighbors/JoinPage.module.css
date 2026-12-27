@@ -1,0 +1,37 @@
+.consent {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 0.75rem;
+  max-width: 38rem;
+}
+
+.consent input {
+  width: 1.5rem;
+  height: 1.5rem;
+  margin: 0;
+  accent-color: var(--ink);
+}
+
+.steps {
+  display: grid;
+  gap: 1rem;
+  padding-left: 1.5rem;
+  list-style: decimal;
+}
+
+.steps li {
+  max-width: 36rem;
+  padding-left: 0.375rem;
+}
+
+.steps li::marker {
+  font-weight: 700;
+}
+
+.big {
+  font-family: var(--poster);
+  font-size: 2rem;
+  font-stretch: 78%;
+  font-weight: 780;
+  white-space: nowrap;
+}

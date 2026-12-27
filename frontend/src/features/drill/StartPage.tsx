@@ -83,6 +83,12 @@ export function StartPage() {
             <li>
               <Link href={ROUTES.replay}>Replay a finished drill</Link>
             </li>
+            <li>
+              <Link href={ROUTES.join}>How neighbors join</Link>
+            </li>
+            <li>
+              <Link href={ROUTES.family}>How a real search starts</Link>
+            </li>
           </ul>
         </nav>
         <p>FirstHour does not replace emergency services. If someone is missing or in danger, call 911.</p>

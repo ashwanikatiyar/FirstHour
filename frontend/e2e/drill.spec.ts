@@ -57,3 +57,26 @@ test("a recorded drill can be replayed while the server sleeps", async ({ page }
   const { violations } = await new AxeBuilder({ page }).exclude(".maplibregl-map").analyze();
   expect(violations.map(({ id }) => id)).toEqual([]);
 });
+
+const COMMUNITY = {
+  name: "Maple Hollow",
+  places: [{ id: "library", name: "the library" }],
+  languages: ["en", "es", "hi"],
+  consent: { version: "2027-01", text: "I agree that FirstHour may call the phone I confirm with, using an AI voice." },
+};
+
+for (const [path, demo, real] of [
+  ["/join/", "How neighbors join", "Become a neighbor in Maple Hollow"],
+  ["/family/", "How a real search starts", "Start a search"],
+] as const) {
+  test(`${path} is readable by everyone, with and without a community`, async ({ page }) => {
+    await page.goto(path); // the demo server has none
+    await expect(page.getByRole("heading", { name: demo })).toBeVisible();
+    const without = await new AxeBuilder({ page }).analyze();
+    await page.route("**/api/v1/community", (route) => route.fulfill({ json: COMMUNITY, headers: { "Access-Control-Allow-Origin": "*" } }));
+    await page.reload();
+    await expect(page.getByRole("heading", { name: real })).toBeVisible();
+    const within = await new AxeBuilder({ page }).analyze();
+    expect([...without.violations, ...within.violations].map(({ id }) => id)).toEqual([]);
+  });
+}
