@@ -42,10 +42,10 @@ type Voice struct {
 
 // NewVoice connects the phone account to the engine. APIURL is where Twilio's
 // API lives, which tests replace.
-func NewVoice(cfg config.Config, log *slog.Logger, running *engine.Engine, store service.CallStore, usage service.UsageStore, drills *service.DrillService, alias service.Aliaser, signUps handler.SignUps, apiURL string) *Voice {
+func NewVoice(cfg config.Config, log *slog.Logger, running *engine.Engine, store service.CallStore, usage service.UsageStore, drills *service.DrillService, alias service.Aliaser, community *neighborhood, apiURL string) *Voice {
 	webhook := func(path string) string { return publicAddress(cfg.HTTP.PublicURL, cfg.HTTP.PublicURL.Scheme, path) }
 	v := &Voice{
-		log: log, engine: running, signUps: signUps, stop: make(chan struct{}), understander: NewUnderstander(cfg.AI),
+		log: log, engine: running, stop: make(chan struct{}), understander: NewUnderstander(cfg.AI),
 		settings: handler.TwilioSettings{
 			AccountSID: cfg.Twilio.AccountSID,
 			Agent: twiml.Agent{
@@ -80,7 +80,11 @@ func NewVoice(cfg config.Config, log *slog.Logger, running *engine.Engine, store
 	})
 	limits := domain.UsageLimits{Daily: cfg.Call.DailyMinutes, Total: cfg.Call.TotalMinutes}
 	v.budget = service.NewBudgetService(usage, cfg.Call.Enabled, limits, cfg.Call.MaxLength)
-	v.calls = service.NewCallService(log, store, drills, client, v.budget, alias, running.Events(), cfg.Twilio.Neighbors)
+	var directory service.Directory // stays nil without a community
+	if community != nil {
+		directory, v.signUps = community.enrollment, community.enrollment
+	}
+	v.calls = service.NewCallService(log, store, drills, client, v.budget, alias, running.Events(), directory, cfg.Twilio.Neighbors)
 	running.ConnectFamily(v.calls)
 	return v
 }
@@ -140,7 +144,8 @@ func (v *Voice) RunLine(ctx context.Context, connection socket.Socket) error {
 	}()
 
 	line := twilio.NewLine(v.log, connection)
-	live := v.engine.NewSession(call.ID, domain.Caller{Witness: call.Witness}, search, line, v.understander)
+	caller := domain.Caller{Witness: call.Witness, Neighbor: call.Neighbor, Language: call.Language, Position: call.Position}
+	live := v.engine.NewSession(call.ID, caller, search, line, v.understander)
 	line.Connect(live)
 	lineEnded := make(chan error, 1)
 	go func() { lineEnded <- line.Run(lineCtx) }()

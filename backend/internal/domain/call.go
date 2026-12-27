@@ -24,6 +24,10 @@ type Call struct {
 	ProviderID string
 	Witness    WitnessID
 	CreatedAt  time.Time
+	// Neighbor, Language and Position are set for people from the list.
+	Neighbor NeighborID
+	Language Language
+	Position *Point
 	// FamilyCallID counts the minutes of the family's side. It is set once this
 	// caller found the person and is about to be connected.
 	FamilyCallID CallID

@@ -16,6 +16,8 @@ var english = Book{
 
 	stillThere:  "Are you still there?",
 	goodbye:     "I have to go now. Thank you for helping. If someone is in danger, please call 911. Goodbye.",
+	searchOver:  "The search for %[1]s is over, so you can stop looking. Thank you for helping. Goodbye.",
+	removed:     "Of course. This phone is off our list now, and we will not call it again. Goodbye.",
 	didNotCatch: "Sorry, I missed that. Could you say it once more?",
 }
 
@@ -36,6 +38,8 @@ var spanish = Book{
 
 	stillThere:  "¿Sigue ahí?",
 	goodbye:     "Tengo que irme. Gracias por ayudar. Si alguien está en peligro, llame al 911. Adiós.",
+	searchOver:  "La búsqueda de %[1]s ha terminado, así que ya puede dejar de buscar. Gracias por ayudar. Adiós.",
+	removed:     "Por supuesto. Este teléfono ya no está en nuestra lista y no volveremos a llamar. Adiós.",
 	didNotCatch: "Perdón, no lo entendí bien. ¿Podría repetirlo?",
 
 	tidy: strings.NewReplacer(" de el ", " del ", " a el ", " al "),
@@ -55,5 +59,7 @@ var hindi = Book{
 
 	stillThere:  "क्या आप अभी भी लाइन पर हैं?",
 	goodbye:     "अब मुझे जाना होगा। मदद के लिए धन्यवाद। अगर कोई ख़तरे में है, तो कृपया 911 पर फ़ोन करें। नमस्ते।",
+	searchOver:  "%[1]s की तलाश पूरी हो गई है, इसलिए अब ढूँढने की ज़रूरत नहीं है। मदद के लिए धन्यवाद। नमस्ते।",
+	removed:     "ज़रूर। यह फ़ोन नंबर हमारी सूची से हटा दिया गया है, और यहाँ फिर फ़ोन नहीं किया जाएगा। नमस्ते।",
 	didNotCatch: "माफ़ कीजिए, ठीक से सुनाई नहीं दिया। कृपया एक बार फिर बताएँ।",
 }

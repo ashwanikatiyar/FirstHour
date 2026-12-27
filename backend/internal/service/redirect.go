@@ -117,13 +117,16 @@ func (s *RedirectService) suggestPlace(ctx context.Context, searchID domain.Sear
 	if err != nil {
 		return fmt.Errorf("load search: %w", err)
 	}
+	if search.Found || !search.ClosedAt.IsZero() {
+		return nil
+	}
 	orders, err := s.store.Redirects(ctx, searchID)
 	if err != nil {
 		return fmt.Errorf("load redirects: %w", err)
 	}
 	asked := make(map[string]bool, len(orders))
 	for _, order := range orders {
-		if order.News.Certain() || (onlyFirst && order.CallID == searcher.CallID) {
+		if onlyFirst && order.CallID == searcher.CallID {
 			return nil
 		}
 		asked[order.Place] = true

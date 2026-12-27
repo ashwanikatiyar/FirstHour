@@ -30,6 +30,7 @@ const (
 	TypeRedirectSpoken      Type = constants.EventRedirectSpoken
 	TypeRedirectUndelivered Type = constants.EventRedirectUndelivered
 	TypeFamilyJoined        Type = constants.EventFamilyJoined
+	TypeNeighborLeft        Type = constants.EventNeighborLeft
 	TypeSearchClosed        Type = constants.EventSearchClosed
 )
 
@@ -177,6 +178,9 @@ type (
 		Name   string
 	}
 
+	// NeighborLeft means somebody asked not to be called any more.
+	NeighborLeft struct{ Neighbor domain.NeighborID }
+
 	// SearchClosed means the search is over.
 	SearchClosed struct{}
 )
@@ -196,4 +200,5 @@ func (RedirectOrdered) EventType() Type     { return TypeRedirectOrdered }
 func (RedirectSpoken) EventType() Type      { return TypeRedirectSpoken }
 func (RedirectUndelivered) EventType() Type { return TypeRedirectUndelivered }
 func (FamilyJoined) EventType() Type        { return TypeFamilyJoined }
+func (NeighborLeft) EventType() Type        { return TypeNeighborLeft }
 func (SearchClosed) EventType() Type        { return TypeSearchClosed }

@@ -89,12 +89,14 @@ func saveSighting(ctx context.Context, tx *sql.Tx, p event.SightingScored) error
 	return err
 }
 
-// DeleteDrills removes practice searches that started before a time, with
-// everything that belongs to them.
-func (d *DB) DeleteDrills(ctx context.Context, before time.Time) (int64, error) {
-	result, err := d.pool.ExecContext(ctx, `DELETE FROM searches WHERE is_drill AND started_at < $1`, before)
+// DeleteOld removes searches that started before a time, with everything that
+// belongs to them.
+func (d *DB) DeleteOld(ctx context.Context, drillsBefore, searchesBefore time.Time) (int64, error) {
+	result, err := d.pool.ExecContext(ctx, `
+		DELETE FROM searches WHERE started_at < CASE WHEN is_drill THEN $1::timestamptz ELSE $2::timestamptz END`,
+		drillsBefore, searchesBefore)
 	if err != nil {
-		return 0, fmt.Errorf("delete drills: %w", err)
+		return 0, fmt.Errorf("delete old searches: %w", err)
 	}
 	return result.RowsAffected()
 }

@@ -43,6 +43,9 @@ type (
 type (
 	deliverRedirect struct{ redirect domain.Redirect }
 
+	// searchOver means the family has ended the search.
+	searchOver struct{}
+
 	understood struct {
 		turn   int
 		result Understanding
@@ -58,4 +61,5 @@ func (AgentStartedSpeaking) message()  {}
 func (AgentFinishedSpeaking) message() {}
 func (HungUp) message()                {}
 func (deliverRedirect) message()       {}
+func (searchOver) message()            {}
 func (understood) message()            {}

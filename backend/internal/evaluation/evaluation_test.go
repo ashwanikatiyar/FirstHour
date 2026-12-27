@@ -32,7 +32,7 @@ func TestAPerfectModelPassesAndACarelessOneDoesNot(t *testing.T) {
 		perfect[c.Says] = c
 	}
 	passed, total := score(model(func(turn session.Turn) session.Understanding {
-		c, answer := perfect[turn.Text], session.Understanding{Reply: "Thank you.", NobodyThere: perfect[turn.Text].Empty}
+		c, answer := perfect[turn.Text], session.Understanding{Reply: "Thank you.", NobodyThere: perfect[turn.Text].Empty, StopCalling: perfect[turn.Text].Stop}
 		if c.Sighting != "" {
 			answer.Sighting = &session.Facts{Place: c.Sighting, SeenAt: turn.HeardAt.Add(-c.Ago), Appearance: c.Appearance, Certainty: c.Certainty}
 		}

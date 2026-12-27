@@ -59,12 +59,13 @@ type Session struct {
 	current    *delivery     // the redirect being said now
 	pending    *delivery     // the redirect waiting for its moment
 	lastHeard  *domain.Redirect
-	history    []Line    // what was said, newest last
-	leaveAt    time.Time // when the agent says goodbye
-	quietSince time.Time // when somebody last spoke
-	asked      bool      // the agent has asked if anyone is there
-	leaving    bool      // the agent is saying goodbye
-	handedOver bool      // the family takes over from here
+	history    []Line                       // what was said, newest last
+	leaveAt    time.Time                    // when the agent says goodbye
+	quietSince time.Time                    // when somebody last spoke
+	asked      bool                         // the agent has asked if anyone is there
+	leaving    bool                         // the agent is saying goodbye
+	parting    func(domain.Language) string // the goodbye, if there is a special one
+	handedOver bool                         // the family takes over from here
 }
 
 // spoken is something for the agent to say. Translation is the same in English,
@@ -97,6 +98,9 @@ func New(callID domain.CallID, person domain.Caller, search domain.Search, speak
 	}
 }
 
+// SearchID identifies the search the call belongs to.
+func (s *Session) SearchID() domain.SearchID { return s.search.ID }
+
 // CallID identifies the call.
 func (s *Session) CallID() domain.CallID { return s.callID }
 
@@ -107,6 +111,9 @@ func (s *Session) HandedOver() bool { return s.handedOver }
 // Notify tells the session what happened on the line. It never waits, and it
 // fails once the call is over.
 func (s *Session) Notify(signal Signal) error { return s.mailbox.Put(signal) }
+
+// End tells the caller that the search is over, and then ends the call.
+func (s *Session) End() error { return s.mailbox.Put(searchOver{}) }
 
 // Deliver asks the session to tell the caller about a redirect at the next
 // moment that will not cut them off.
@@ -155,6 +162,11 @@ func (s *Session) Run(ctx context.Context) error {
 				if err := s.handle(ctx, received); err != nil {
 					return err
 				}
+				if s.parting != nil { // perhaps the caller lets the agent speak now
+					if err := s.checkTheTime(ctx); err != nil {
+						return err
+					}
+				}
 				s.showSpeaker(ctx)
 				if s.handedOver {
 					return nil
@@ -186,6 +198,10 @@ func (s *Session) handle(ctx context.Context, received message) error {
 		return s.onAgentFinished(ctx)
 	case understood:
 		return s.onUnderstood(ctx, m)
+	case searchOver:
+		s.part(func(language domain.Language) string {
+			return s.Phrasebooks(language).SearchOver(s.search.Subject.In(language))
+		})
 	case deliverRedirect:
 		return s.onRedirect(ctx, m.redirect)
 	}
@@ -289,6 +305,12 @@ func (s *Session) onUnderstood(ctx context.Context, m understood) error {
 		s.lastHeard = nil // they are not on their way there any more
 	}
 
+	if m.result.StopCalling && s.person.Neighbor != "" {
+		s.publish(ctx, event.NeighborLeft{Neighbor: s.person.Neighbor})
+		s.thinking.stop()
+		s.part(func(language domain.Language) string { return s.Phrasebooks(language).Removed() })
+		return nil
+	}
 	if m.turn != s.turn {
 		return nil // the caller has said something newer; what they reported still counts
 	}
@@ -398,11 +420,22 @@ func (s *Session) checkTheTime(ctx context.Context) error {
 	return nil
 }
 
+// part makes Run say goodbye for a reason, as soon as the caller lets it.
+func (s *Session) part(words func(domain.Language) string) {
+	if !s.leaving {
+		s.parting, s.leaveAt = words, time.Now()
+	}
+}
+
 // leave says goodbye. The call ends once those words are over.
 func (s *Session) leave(ctx context.Context) error {
 	s.leaving = true
 	s.leaveAt = time.Now() // starts the time a goodbye may take
-	return s.say(ctx, s.phrase(func(language domain.Language) string { return s.Phrasebooks(language).Goodbye() }), s.agent.active)
+	words := s.parting
+	if words == nil {
+		words = func(language domain.Language) string { return s.Phrasebooks(language).Goodbye() }
+	}
+	return s.say(ctx, s.phrase(words), s.agent.active)
 }
 
 func (s *Session) anyoneActive() bool {

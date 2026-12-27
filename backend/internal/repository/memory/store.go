@@ -39,6 +39,7 @@ var (
 	_ service.RosterStore   = (*Store)(nil)
 	_ service.FamilyStore   = (*Store)(nil)
 	_ service.DrillStore    = (*Store)(nil)
+	_ service.SearchStore   = (*Store)(nil)
 	_ service.CallStore     = (*Store)(nil)
 	_ service.UsageStore    = (*Store)(nil)
 )
@@ -144,7 +145,34 @@ func (s *Store) CallByProvider(_ context.Context, providerID string) (domain.Cal
 	return domain.Call{}, false, nil
 }
 
-// SetLastTrusted moves the place the search works from.
+// RealSearches returns every search that is not a drill, newest first.
+func (s *Store) RealSearches(context.Context) ([]domain.Search, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	var searches []domain.Search
+	for _, search := range s.searches {
+		if !search.IsDrill {
+			searches = append(searches, search)
+		}
+	}
+	slices.SortFunc(searches, func(a, b domain.Search) int { return b.StartedAt.Compare(a.StartedAt) })
+	return searches, nil
+}
+
+// CloseSearch returns false if the search was closed already.
+func (s *Store) CloseSearch(_ context.Context, id domain.SearchID, at time.Time) (bool, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	search, found := s.searches[id]
+	if !found || !search.ClosedAt.IsZero() {
+		return false, nil
+	}
+	search.ClosedAt = at
+	s.searches[id] = search
+	return true, nil
+}
+
+// SetLastTrusted records where the person was found.
 func (s *Store) SetLastTrusted(_ context.Context, id domain.SearchID, observation domain.Observation) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -152,7 +180,7 @@ func (s *Store) SetLastTrusted(_ context.Context, id domain.SearchID, observatio
 	if !found {
 		return apperror.New(apperror.CodeNotFound, "This search does not exist or has ended.")
 	}
-	search.LastTrusted = observation
+	search.LastTrusted, search.Found = observation, true
 	s.searches[id] = search
 	return nil
 }

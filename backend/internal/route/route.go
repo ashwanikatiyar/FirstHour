@@ -16,10 +16,13 @@ type Handlers struct {
 	Drill     *handler.Drill
 	Watch     *handler.Watch
 	Community *handler.Community
+	Search    *handler.Search
 	// AllowWebsite lets the drill page use the API from a browser.
 	AllowWebsite middleware.Middleware
 	// LimitDrills keeps one visitor from starting too many.
 	LimitDrills middleware.Middleware
+	// LimitSearches keeps anybody from guessing a family's passphrase.
+	LimitSearches middleware.Middleware
 	// LimitReads does the same for everything else a page asks for.
 	LimitReads middleware.Middleware
 	// Twilio is nil when no phone account is set up.
@@ -38,6 +41,8 @@ func New(log *slog.Logger, h Handlers) http.Handler {
 	mux.Handle(constants.RouteDrillCreate, h.AllowWebsite(h.LimitDrills(http.HandlerFunc(h.Drill.Create))))
 	mux.Handle(constants.RouteCommunity, h.AllowWebsite(h.LimitReads(http.HandlerFunc(h.Community.Show))))
 	mux.Handle(constants.RouteNeighborJoin, h.AllowWebsite(h.LimitDrills(http.HandlerFunc(h.Community.Join))))
+	mux.Handle(constants.RouteSearchStart, h.AllowWebsite(h.LimitSearches(http.HandlerFunc(h.Search.Start))))
+	mux.Handle(constants.RouteSearchClose, h.AllowWebsite(h.LimitReads(http.HandlerFunc(h.Search.Close))))
 	mux.Handle(constants.RouteWatch, h.LimitReads(http.HandlerFunc(h.Watch.Serve)))
 	if h.Twilio != nil {
 		for pattern, handle := range map[string]http.HandlerFunc{

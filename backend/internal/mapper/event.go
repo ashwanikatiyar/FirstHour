@@ -68,7 +68,7 @@ func payloadToDTO(payload event.Payload) (any, error) {
 		return redirect, nil
 	case event.FamilyJoined:
 		return dto.Family{CallID: string(p.CallID), Name: p.Name}, nil
-	case event.SearchClosed:
+	case event.NeighborLeft, event.SearchClosed: // who left is nobody's business
 		return dto.Empty{}, nil
 	}
 	return nil, fmt.Errorf("event %q has no public form", payload.EventType())

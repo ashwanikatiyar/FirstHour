@@ -56,9 +56,11 @@ func startWorld(t *testing.T, settings map[string]string) *world {
 			return
 		}
 		_ = r.ParseForm()
+		// The phone company names a call after the number, so tests can too.
+		sid := "CA-to-" + r.PostForm.Get("To")
 		w.dialed <- r.PostForm
 		rw.WriteHeader(http.StatusCreated)
-		_, _ = rw.Write([]byte(`{"sid":"CA-outbound"}`))
+		_ = json.NewEncoder(rw).Encode(map[string]string{"sid": sid})
 	}))
 	t.Cleanup(api.Close)
 
@@ -112,6 +114,8 @@ func answerAsModel(w http.ResponseWriter, r *http.Request) {
 	switch last := question.Messages[len(question.Messages)-1].Content; last {
 	case "I can look near the library.":
 		reading = map[string]any{"reply": "Thank you, please stay on the line.", "offers_to_look": true, "caller_place": "library"}
+	case "Please never call me again.":
+		reading = map[string]any{"reply": "All right.", "stop_calling": true, "minutes_ago": -1}
 	case "I saw him at the park gate.":
 		reading = map[string]any{
 			"reply": "That really helps.", "saw_person": true, "sighting_place": "park_gate",
@@ -321,7 +325,7 @@ func TestANewDrillCallsTheNeighborsOnce(t *testing.T) {
 	if err := xml.Unmarshal([]byte(call.Get("Twiml")), &instructions); err != nil {
 		t.Fatal(err)
 	}
-	if opening := w.openRelay("CA-outbound", callIDFrom(t, instructions)).receive(); opening["type"] != "text" {
+	if opening := w.openRelay("CA-to-+18165550111", callIDFrom(t, instructions)).receive(); opening["type"] != "text" {
 		t.Errorf("the neighbor heard %v", opening)
 	}
 	select {

@@ -29,6 +29,8 @@ type Book struct {
 
 	stillThere  string
 	goodbye     string
+	searchOver  string
+	removed     string
 	didNotCatch string
 
 	// tidy repairs grammar that depends on the words put into a text.
@@ -81,6 +83,12 @@ func (b Book) StillThere() string { return b.stillThere }
 
 // Goodbye is said before the agent ends a call.
 func (b Book) Goodbye() string { return b.goodbye }
+
+// SearchOver is said when the family has ended the search.
+func (b Book) SearchOver(subject domain.Subject) string { return b.fill(b.searchOver, subject.Name) }
+
+// Removed is said to somebody who asked not to be called again.
+func (b Book) Removed() string { return b.removed }
 
 // DidNotCatch asks the caller to repeat themselves.
 func (b Book) DidNotCatch() string { return b.didNotCatch }

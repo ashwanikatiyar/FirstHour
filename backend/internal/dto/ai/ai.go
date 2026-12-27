@@ -64,6 +64,7 @@ type (
 		Appearance    string `json:"appearance"`
 		Certainty     string `json:"certainty"`
 		NobodyThere   bool   `json:"nobody_there"`
+		StopCalling   bool   `json:"stop_calling"`
 		OffersToLook  bool   `json:"offers_to_look"`
 		CallerPlace   string `json:"caller_place"`
 	}
@@ -82,6 +83,7 @@ func ReadingFormat(places []string) ResponseFormat {
 		"appearance":     {Type: "string", Enum: []string{constants.AIAppearanceMatches, constants.AIAppearanceDiffers, constants.AIUnknown}, Description: "whether what the caller described fits the missing person"},
 		"certainty":      {Type: "string", Enum: []string{constants.AICertaintySure, constants.AICertaintyUnsure, constants.AIUnknown}},
 		"nobody_there":   {Type: "boolean", Description: "true only if the caller reached the place they were asked to check and the person is not there"},
+		"stop_calling":   {Type: "boolean", Description: "true only if the caller asks not to be called again"},
 		"offers_to_look": {Type: "boolean", Description: "true if the caller agrees to go and look, or is already looking"},
 		"caller_place":   {Type: "string", Enum: known, Description: "where the caller is now"},
 		"reply":          {Type: "string", Description: "what to say next, in one or two short spoken sentences"},
@@ -90,7 +92,7 @@ func ReadingFormat(places []string) ResponseFormat {
 		Name: "reading", Strict: true,
 		Schema: Schema{
 			Type: "object", Properties: properties, AdditionalProperties: &closed,
-			Required: []string{"saw_person", "sighting_place", "minutes_ago", "direction", "appearance", "certainty", "nobody_there", "offers_to_look", "caller_place", "reply"},
+			Required: []string{"saw_person", "sighting_place", "minutes_ago", "direction", "appearance", "certainty", "nobody_there", "stop_calling", "offers_to_look", "caller_place", "reply"},
 		},
 	}}
 }

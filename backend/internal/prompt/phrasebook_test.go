@@ -38,6 +38,8 @@ func TestEveryLanguageSaysEverything(t *testing.T) {
 			"coach":         {book.Redirect(subject, domain.NewsCoach, place), []string{subject.Name, subject.Calming, "911"}},
 			"still there":   {book.StillThere(), []string{"?"}},
 			"goodbye":       {book.Goodbye(), []string{"911"}},
+			"search over":   {book.SearchOver(subject), []string{subject.Name}},
+			"removed":       {book.Removed(), []string{" "}},
 			"did not catch": {book.DidNotCatch(), []string{" "}},
 		}
 		for name, said := range says {

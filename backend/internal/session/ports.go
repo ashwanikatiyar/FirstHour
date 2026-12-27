@@ -62,6 +62,8 @@ type Understanding struct {
 	// NobodyThere is true if a searcher says the person is not where they were
 	// sent.
 	NobodyThere bool
+	// StopCalling is true if the caller asks never to be called again.
+	StopCalling bool
 }
 
 // Offer means the caller will go and look, and says where they are.
@@ -88,6 +90,10 @@ type Phrasebook interface {
 	// Goodbye is said before the agent ends a call.
 	Goodbye() string
 	Redirect(subject domain.Subject, news domain.News, place string) string
+	// SearchOver and Removed are goodbyes: because the family ended the search,
+	// or because the caller asked not to be called again.
+	SearchOver(subject domain.Subject) string
+	Removed() string
 	// Family announces that the caller will be connected with a relative.
 	Family(subject domain.Subject, relative string) string
 	DidNotCatch() string

@@ -31,6 +31,8 @@ func (p phrases) Opening(domain.Subject, bool) string  { return p.in("opening") 
 func (p phrases) DidNotCatch() string                  { return p.in("did not catch") }
 func (p phrases) StillThere() string                   { return p.in("still there?") }
 func (p phrases) Family(domain.Subject, string) string { return p.in("meet the family") }
+func (p phrases) SearchOver(domain.Subject) string     { return p.in("search over") }
+func (p phrases) Removed() string                      { return p.in("removed") }
 func (p phrases) Goodbye() string                      { return p.in("goodbye") }
 func (p phrases) Redirect(_ domain.Subject, _ domain.News, place string) string {
 	return p.in("go to " + place)
@@ -51,6 +53,9 @@ func (understander) Understand(ctx context.Context, turn session.Turn) (session.
 	}
 	if strings.HasPrefix(turn.Text, "saw him") {
 		return session.Understanding{Reply: "thanks", Sighting: &session.Facts{Place: "bench"}}, nil
+	}
+	if turn.Text == "never call again" {
+		return session.Understanding{Reply: "okay", StopCalling: true}, nil
 	}
 	if turn.Text == "nobody here" {
 		return session.Understanding{Reply: "okay", NobodyThere: true}, nil
@@ -80,13 +85,15 @@ func (c *call) Say(_ context.Context, u session.Utterance) error {
 	return c.sayErr
 }
 
-func startCall(t *testing.T) *call {
+func startCall(t *testing.T) *call { return startCallWith(t, domain.Caller{}) }
+
+func startCallWith(t *testing.T, caller domain.Caller) *call {
 	t.Helper()
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
 	bus := event.NewMemoryBus(log, 100)
 	t.Cleanup(bus.Close)
 	c := &call{t: t, done: make(chan error, 1), events: bus.Subscribe("test").Events()}
-	c.session = session.New("call_1", domain.Caller{}, domain.Search{ID: "srch_1", Family: &domain.Relative{Name: "Grace"}}, c, session.Dependencies{
+	c.session = session.New("call_1", caller, domain.Search{ID: "srch_1", Family: &domain.Relative{Name: "Grace"}}, c, session.Dependencies{
 		Log: log, Events: bus, Understander: understander{}, Phrasebooks: func(language domain.Language) session.Phrasebook { return phrases{language} },
 		Timing: session.Timing{
 			UnderstandTimeout: 3 * time.Second, StuckAfter: 20 * time.Second, RedirectAttempts: 2, HeardRatio: 0.8,
@@ -590,4 +597,46 @@ func TestTheCallIsHandedOverOnceTheFamilyWasAnnounced(t *testing.T) {
 			t.Errorf("Run() = %v, handed over: %v; want the agent to leave", err, c.session.HandedOver())
 		}
 	})
+}
+
+func TestEverybodyIsToldThatTheSearchIsOver(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		c := afterOpening(t)
+		c.notify(session.CallerStartedSpeaking{})
+		if err := c.session.End(); err != nil {
+			t.Fatal(err)
+		}
+		synctest.Wait()
+		c.expectSaid() // they are still talking
+		c.notify(session.CallerFinishedTurn{Text: "silent"})
+		c.expectSaid("search over")
+		c.notify(session.AgentStartedSpeaking{}, session.AgentFinishedSpeaking{})
+		if err := <-c.done; err != nil {
+			t.Errorf("Run() error = %v", err)
+		}
+	})
+}
+
+// Only people on the list can leave it. Anybody else gets an ordinary answer.
+func TestACallerCanLeaveTheList(t *testing.T) {
+	for neighbor, want := range map[domain.NeighborID]string{"nbor_1": "removed", "": "okay"} {
+		synctest.Test(t, func(t *testing.T) {
+			c := startCallWith(t, domain.Caller{Neighbor: neighbor})
+			c.notify(session.AgentStartedSpeaking{}, session.AgentFinishedSpeaking{}, session.CallerFinishedTurn{Text: "never call again"})
+			time.Sleep(thinkTime)
+			synctest.Wait()
+			c.expectSaid("opening", want)
+			left := 0
+			for _, payload := range c.payloads() {
+				if p, ok := payload.(event.NeighborLeft); ok && p.Neighbor == neighbor {
+					left++
+				}
+			}
+			if (left == 1) != (neighbor != "") {
+				t.Errorf("neighbor %q: %d requests to leave", neighbor, left)
+			}
+			c.notify(session.HungUp{})
+			<-c.done
+		})
+	}
 }

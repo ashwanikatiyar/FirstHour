@@ -37,6 +37,8 @@ type Caller struct {
 	Searching bool   // they are out looking from the start
 	// Language is what they speak, if known when the call starts.
 	Language Language
+	// Neighbor is never shown. It is empty for people who are not on the list.
+	Neighbor NeighborID
 	// Witness is never shown. It is empty if nothing is known about the phone.
 	Witness WitnessID
 }

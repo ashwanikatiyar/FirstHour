@@ -136,13 +136,13 @@ func callService(t *testing.T, dialer service.Dialer, daily int, numbers ...stri
 	limits := domain.UsageLimits{Daily: daily, Total: daily}
 	return service.NewCallService(log, store,
 		service.NewDrillService(log, store, bus, drill.Walter, service.DrillLimits{OpenFor: 15 * time.Minute, KeepFor: 30 * time.Minute, Most: 10}), dialer,
-		service.NewBudgetService(store, true, limits, perCall), signer.New(), bus, neighbors)
+		service.NewBudgetService(store, true, limits, perCall), signer.New(), bus, nil, neighbors)
 }
 
 // answer takes a call from somebody without a code.
 func answer(t *testing.T, calls *service.CallService) domain.Call {
 	t.Helper()
-	if err := calls.Answer(t.Context(), "CA-1", domain.PhoneNumber{}); err != nil {
+	if _, err := calls.Answer(t.Context(), "CA-1", domain.PhoneNumber{}); err != nil {
 		t.Fatal(err)
 	}
 	call, err := calls.Choose(t.Context(), "CA-1", "")

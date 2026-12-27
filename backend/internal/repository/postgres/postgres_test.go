@@ -210,11 +210,11 @@ func TestTheRecordHoldsAWholeSearch(t *testing.T) {
 	if _, err := db.Reserve(t.Context(), domain.Usage{CallID: "call_1", Day: domain.DayOf(started), Minutes: 5}, domain.UsageLimits{Daily: 9, Total: 9}); err != nil {
 		t.Fatal(err)
 	}
-	if deleted, err := db.DeleteDrills(t.Context(), started); err != nil || deleted != 0 {
-		t.Errorf("DeleteDrills() = %d, %v, want nothing that new", deleted, err)
+	if deleted, err := db.DeleteOld(t.Context(), started, started.Add(time.Hour)); err != nil || deleted != 0 {
+		t.Errorf("DeleteOld() = %d, %v, want nothing that new", deleted, err)
 	}
-	if deleted, err := db.DeleteDrills(t.Context(), started.Add(time.Second)); err != nil || deleted != 1 {
-		t.Errorf("DeleteDrills() = %d, %v, want 1", deleted, err)
+	if deleted, err := db.DeleteOld(t.Context(), started.Add(time.Second), time.Time{}); err != nil || deleted != 1 {
+		t.Errorf("DeleteOld() = %d, %v, want 1", deleted, err)
 	}
 	for _, table := range []string{"searches", "calls", "sightings", "search_events"} {
 		if left := count(t, inside, `SELECT count(*) FROM `+table); left != 0 {

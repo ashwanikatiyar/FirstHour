@@ -70,14 +70,14 @@ func (e *Engine) Start(ctx context.Context) {
 	e.consume(ctx, constants.EventConsumerRoster, roster.Handle, event.TypeCallEnded)
 	e.consume(ctx, constants.EventConsumerFamily, family.Handle, event.TypeRedirectSpoken, event.TypeRedirectUndelivered)
 	if e.journal != nil {
-		journal := service.NewJournalService(e.log, e.journal, constants.JournalKeepDrills)
+		journal := service.NewJournalService(e.log, e.journal, constants.JournalKeepDrills, constants.JournalKeepSearches)
 		e.consume(ctx, constants.EventConsumerJournal, journal.Handle)
 		e.cleaners.Go(func() { journal.Clean(ctx) })
 	}
 	for _, r := range e.reactions {
 		e.consume(ctx, r.name, r.handle, r.types...)
 	}
-	e.consume(ctx, constants.EventConsumerCalls, e.registry.Handle, event.TypeRedirectOrdered)
+	e.consume(ctx, constants.EventConsumerCalls, e.registry.Handle, event.TypeRedirectOrdered, event.TypeSearchClosed)
 }
 
 func (e *Engine) consume(ctx context.Context, name string, handle event.Handle, types ...event.Type) {

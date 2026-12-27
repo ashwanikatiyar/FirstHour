@@ -3,6 +3,7 @@ package mapper
 import (
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/ashwanikatiyar/FirstHour/backend/internal/domain"
 	"github.com/ashwanikatiyar/FirstHour/backend/internal/dto/community"
@@ -119,4 +120,17 @@ func SignUpFromDTO(body request.CreateNeighbor) domain.SignUp {
 // SignUpToDTO tells a neighbor how to confirm.
 func SignUpToDTO(signUp domain.SignUp, number string) response.SignUp {
 	return response.SignUp{Code: signUp.Code, Number: number, OpenUntil: signUp.OpenUntil.UTC()}
+}
+
+// SearchRequestFromDTO reads what a family entered. The service checks it.
+func SearchRequestFromDTO(body request.StartSearch) domain.SearchRequest {
+	return domain.SearchRequest{
+		Profile: domain.ProfileID(body.Person), Passphrase: body.Passphrase, Wearing: body.Wearing,
+		LastSeen: domain.LandmarkID(body.LastSeen), Ago: time.Duration(body.MinutesAgo) * time.Minute,
+	}
+}
+
+// SearchToDTO tells a family how to watch their search.
+func SearchToDTO(search domain.Search, viewToken string) response.Search {
+	return response.Search{SearchID: string(search.ID), ViewToken: viewToken}
 }

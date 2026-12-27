@@ -14,6 +14,8 @@ const (
 	RoutePhone        = "GET /api/v1/phone"
 	RouteCommunity    = "GET /api/v1/community"
 	RouteNeighborJoin = "POST /api/v1/neighbors"
+	RouteSearchStart  = "POST /api/v1/searches"
+	RouteSearchClose  = "POST /api/v1/searches/{id}/close"
 	RouteWatch        = "GET /ws/v1/searches/{id}"
 	PathValueID       = "id"
 
@@ -78,6 +80,7 @@ const (
 	RequestIDMaxLength     = 64
 	RequestMaxBytes        = 16 << 10
 	DrillsPerVisitor       = 10 // in each VisitorPeriod
+	SearchesPerVisitor     = 5  // in each VisitorPeriod, so nobody can guess a passphrase
 	VisitorPeriod          = 10 * time.Minute
 	ReadsPerVisitor        = 120 // in each VisitorPeriod, for everything else
 	WebhookMaxBytes        = 64 << 10

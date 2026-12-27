@@ -9,6 +9,7 @@ import (
 	"github.com/ashwanikatiyar/FirstHour/backend/internal/constants"
 	"github.com/ashwanikatiyar/FirstHour/backend/internal/domain"
 	"github.com/ashwanikatiyar/FirstHour/backend/internal/dto/community"
+	"github.com/ashwanikatiyar/FirstHour/backend/internal/event"
 	"github.com/ashwanikatiyar/FirstHour/backend/internal/mapper"
 	"github.com/ashwanikatiyar/FirstHour/backend/internal/prompt"
 	"github.com/ashwanikatiyar/FirstHour/backend/internal/repository/memory"
@@ -19,9 +20,15 @@ import (
 
 var errNeighborsNeedDatabase = errors.New("a community needs " + constants.EnvDatabaseURL + " in production, because neighbors must not be forgotten")
 
+// neighborhood is everything needed to call real neighbors about a real person.
+type neighborhood struct {
+	enrollment *service.EnrollmentService
+	neighbors  service.NeighborStore
+}
+
 // openCommunity prepares sign-ups, or returns nil if this server has no
 // community.
-func (a *App) openCommunity(store *memory.Store) (*service.EnrollmentService, error) {
+func (a *App) openCommunity(store *memory.Store) (*neighborhood, error) {
 	settings := a.cfg.Community
 	if settings.File == "" {
 		return nil, nil //nolint:nilnil // no community is a normal state
@@ -41,7 +48,9 @@ func (a *App) openCommunity(store *memory.Store) (*service.EnrollmentService, er
 	case a.cfg.App.IsProduction():
 		return nil, errNeighborsNeedDatabase
 	}
-	return service.NewEnrollmentService(a.log, found, prompt.ConsentVersion, neighbors, store), nil
+	enrollment := service.NewEnrollmentService(a.log, found, prompt.ConsentVersion, neighbors, store)
+	a.engine.React(constants.EventConsumerNeighbors, enrollment.Handle, event.TypeNeighborLeft)
+	return &neighborhood{enrollment: enrollment, neighbors: neighbors}, nil
 }
 
 func readCommunity(path string) (domain.Community, error) {

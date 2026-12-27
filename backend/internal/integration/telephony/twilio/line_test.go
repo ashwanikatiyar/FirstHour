@@ -31,6 +31,8 @@ func (phrases) Opening(domain.Subject, bool) string                 { return ope
 func (phrases) Redirect(domain.Subject, domain.News, string) string { return redirectText }
 func (phrases) StillThere() string                                  { return "still there?" }
 func (phrases) Family(domain.Subject, string) string                { return "" }
+func (phrases) SearchOver(domain.Subject) string                    { return "" }
+func (phrases) Removed() string                                     { return "" }
 func (phrases) Goodbye() string                                     { return "goodbye" }
 func (phrases) DidNotCatch() string                                 { return "Sorry?" }
 

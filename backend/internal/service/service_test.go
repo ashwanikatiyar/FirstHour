@@ -323,8 +323,8 @@ func TestSearchersStartWithUsualPlaces(t *testing.T) {
 				t.Fatalf("step %d: %q, want %q", i+1, got, step.want)
 			}
 		}
-		f.must(f.store.SaveRedirect(t.Context(), domain.Redirect{SearchID: "srch_2", News: domain.NewsConfirmed}))
-		f.must(f.store.SaveSearch(t.Context(), domain.Search{ID: "srch_2", Landmarks: []domain.Landmark{{Name: "the park", Usual: true}}}))
+		f.must(f.store.SaveSearch(t.Context(), domain.Search{ID: "srch_2", Landmarks: []domain.Landmark{{Name: "the park", Point: origin, Usual: true}}}))
+		f.must(f.store.SetLastTrusted(t.Context(), "srch_2", domain.Observation{Point: origin, At: time.Now()}))
 		if got := handle(offer("eve")); got != "" {
 			t.Errorf("%q, although the person was found", got)
 		}

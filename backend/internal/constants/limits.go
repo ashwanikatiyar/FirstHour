@@ -8,23 +8,24 @@ const SessionMailboxLimit = 256
 
 // Limits of a live call.
 const (
-	ShortestCall          = time.Minute
-	MostCallMinutes       = 100_000
-	CallGoodbyeTime       = 15 * time.Second // see session.Timing
-	CallAskAfter          = 60 * time.Second // of silence, before asking if anyone is there
-	CallLeaveAfter        = 20 * time.Second // of silence after asking
-	CallStuckAfter        = 30 * time.Second
-	RedirectAttempts      = 2
-	LanguageSwitchWords   = 3 // needed before the agent changes its language
-	RedirectHeardRatio    = 0.8
-	EventConsumerRedirect = "redirect service"
-	EventConsumerSighting = "sighting service"
-	EventConsumerRoster   = "roster service"
-	EventConsumerCalls    = "live calls"
-	EventConsumerFamily   = "family service"
-	EventConsumerJournal  = "journal"
-	EventConsumerStage    = "simulated people"
-	EventConsumerTimeline = "timeline"
+	ShortestCall           = time.Minute
+	MostCallMinutes        = 100_000
+	CallGoodbyeTime        = 15 * time.Second // see session.Timing
+	CallAskAfter           = 60 * time.Second // of silence, before asking if anyone is there
+	CallLeaveAfter         = 20 * time.Second // of silence after asking
+	CallStuckAfter         = 30 * time.Second
+	RedirectAttempts       = 2
+	LanguageSwitchWords    = 3 // needed before the agent changes its language
+	RedirectHeardRatio     = 0.8
+	EventConsumerRedirect  = "redirect service"
+	EventConsumerSighting  = "sighting service"
+	EventConsumerRoster    = "roster service"
+	EventConsumerCalls     = "live calls"
+	EventConsumerFamily    = "family service"
+	EventConsumerNeighbors = "list of neighbors"
+	EventConsumerJournal   = "journal"
+	EventConsumerStage     = "simulated people"
+	EventConsumerTimeline  = "timeline"
 )
 
 // Limits used to score a sighting. See domain.ScoringRules.
@@ -74,6 +75,15 @@ const (
 	DrillMost        = 100
 	DrillFirstCode   = 1000
 	DrillCodes       = 8000
+)
+
+// Limits of a search for a real person.
+const (
+	SearchOldest     = 24 * time.Hour   // since the person was last seen
+	SearchLongest    = 12 * time.Hour   // before it closes by itself
+	SearchKeepClosed = 10 * time.Minute // longer than its last calls can take
+	SearchCleanEvery = time.Minute
+	WearingLongest   = 80 // characters, because every neighbor hears them
 )
 
 // Codes that callers enter on their phone. Drills and sign-ups use different

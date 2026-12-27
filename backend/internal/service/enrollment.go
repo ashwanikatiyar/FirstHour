@@ -9,6 +9,7 @@ import (
 
 	"github.com/ashwanikatiyar/FirstHour/backend/internal/constants"
 	"github.com/ashwanikatiyar/FirstHour/backend/internal/domain"
+	"github.com/ashwanikatiyar/FirstHour/backend/internal/event"
 	"github.com/ashwanikatiyar/FirstHour/backend/internal/shared/apperror"
 	"github.com/ashwanikatiyar/FirstHour/backend/internal/shared/id"
 )
@@ -166,4 +167,28 @@ func (s *EnrollmentService) leave(ctx context.Context, from domain.PhoneNumber) 
 		s.log.InfoContext(ctx, "a neighbor left")
 	}
 	return SignUpLeft, nil // the same answer either way, because the wish is fulfilled
+}
+
+var _ Directory = (*EnrollmentService)(nil)
+
+// Callee finds somebody on the list by their number.
+func (s *EnrollmentService) Callee(ctx context.Context, phone domain.PhoneNumber) (domain.Callee, bool, error) {
+	neighbor, known, err := s.neighbors.NeighborByPhone(ctx, phone)
+	if err != nil || !known {
+		return domain.Callee{}, false, err
+	}
+	return s.community.Callees([]domain.Neighbor{neighbor}, domain.Point{})[0], true, nil
+}
+
+// Handle takes a neighbor off the list who asked for it during a call.
+func (s *EnrollmentService) Handle(ctx context.Context, e event.Event) error {
+	left, ok := e.Payload.(event.NeighborLeft)
+	if !ok {
+		return nil
+	}
+	if _, err := s.neighbors.DeleteNeighbor(ctx, left.Neighbor); err != nil {
+		return fmt.Errorf("delete neighbor: %w", err)
+	}
+	s.log.InfoContext(ctx, "a neighbor left during a call")
+	return nil
 }

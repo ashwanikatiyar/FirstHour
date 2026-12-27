@@ -44,6 +44,12 @@ type Search struct {
 	Family    *Relative
 	IsDrill   bool
 	StartedAt time.Time
+	// Profile is who the search is for. It is empty for a drill.
+	Profile ProfileID
+	// Found is true once two people have seen the person at the same place.
+	Found bool
+	// ClosedAt is zero while the search goes on.
+	ClosedAt time.Time
 }
 
 // Relative is the family's contact.

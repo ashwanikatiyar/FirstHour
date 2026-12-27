@@ -26,6 +26,7 @@ type SightingStore interface {
 	// MarkNotFound withdraws a sighting that one searcher was sent to check. It
 	// returns false for any other, such as one that has been confirmed since.
 	MarkNotFound(ctx context.Context, id domain.SightingID) (domain.Sighting, bool, error)
+	// SetLastTrusted records where the person was found.
 	SetLastTrusted(ctx context.Context, id domain.SearchID, observation domain.Observation) error
 }
 

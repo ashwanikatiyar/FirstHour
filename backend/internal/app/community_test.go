@@ -3,15 +3,19 @@ package app
 import (
 	"bytes"
 	"encoding/json"
+	"encoding/xml"
+	"maps"
 	"net/http"
 	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/ashwanikatiyar/FirstHour/backend/internal/dto/community"
 	"github.com/ashwanikatiyar/FirstHour/backend/internal/dto/response"
+	"github.com/ashwanikatiyar/FirstHour/backend/internal/dto/twiml"
 	"github.com/ashwanikatiyar/FirstHour/backend/internal/prompt"
 	"github.com/ashwanikatiyar/FirstHour/backend/internal/shared/passphrase"
 	"github.com/ashwanikatiyar/FirstHour/backend/internal/shared/sealer"
@@ -142,5 +146,143 @@ func TestADemoWithoutACommunityTakesNoSignUps(t *testing.T) {
 	}
 	if heard := w.types("CA-1", "+18165550121", "0000"); !strings.Contains(heard, "don't know that code") {
 		t.Errorf("heard %q", heard)
+	}
+}
+
+// nextCall returns the next call the server places and the ID it gave it.
+func (w *world) nextCall() (number, callID string) {
+	w.t.Helper()
+	select {
+	case form := <-w.dialed:
+		var instructions twiml.Response
+		if err := xml.Unmarshal([]byte(form.Get("Twiml")), &instructions); err != nil {
+			w.t.Fatal(err)
+		}
+		return form.Get("To"), callIDFrom(w.t, instructions)
+	case <-time.After(5 * time.Second):
+		w.t.Fatal("nobody was called")
+		return "", ""
+	}
+}
+
+func (w *world) startSearch(changes map[string]any) (int, response.Search) {
+	w.t.Helper()
+	request := map[string]any{"person": "walter-h", "passphrase": familyPhrase, "last_seen": "park_gate", "minutes_ago": 20, "wearing": "a  blue cardigan"}
+	maps.Copy(request, changes)
+	var search response.Search
+	return w.api(http.MethodPost, "/api/v1/searches", request, &search), search
+}
+
+const (
+	librarian = "+18165550121" // lives by the library and speaks Spanish
+	conductor = "+18165550122" // lives by the station, further away
+)
+
+func TestARealSearchCallsTheNeighborsNearestFirst(t *testing.T) {
+	w := startWorld(t, inCommunity(t))
+	w.types("CA-join-1", conductor, w.signUp("station", "en"))
+	w.types("CA-join-2", librarian, w.signUp("library", "es"))
+
+	status, search := w.startSearch(nil)
+	if status != http.StatusCreated {
+		t.Fatalf("status %d", status)
+	}
+	watching := w.watch(search.SearchID, search.ViewToken, 0)
+	number, callID := w.nextCall()
+	if number != librarian {
+		t.Errorf("%s was called first, want the neighbor by the library", number)
+	}
+	first := w.openRelay("CA-to-"+librarian, callID)
+	first.hears("Una familia no encuentra a Walter y pide ayuda. Lleva gafas y tiene el pelo blanco, a blue cardigan.")
+	number, callID = w.nextCall()
+	if number != conductor {
+		t.Errorf("%s was called second, want the neighbor by the station", number)
+	}
+	second := w.openRelay("CA-to-"+conductor, callID)
+	second.hears("Walter has white hair and glasses and a blue cardigan")
+
+	// Somebody who missed the call and calls back needs no code.
+	if _, back := w.webhook("/twilio/voice/inbound", url.Values{"CallSid": {"CA-back"}, "From": {librarian}}); back.Connect == nil {
+		t.Errorf("a neighbor who calls back hears %+v", back)
+	}
+	// A relative who opens the page again comes back to the same search.
+	if _, again := w.startSearch(nil); again.SearchID != search.SearchID {
+		t.Error("a second search began for the same person")
+	}
+
+	first.says("Please never call me again.")
+	first.hears("no volveremos a llamar")
+
+	path := "/api/v1/searches/" + search.SearchID + "/close"
+	if refused := w.ask(http.MethodPost, path, `{"token":"made up"}`, website); refused.status != http.StatusForbidden {
+		t.Errorf("a stranger closed the search: status %d", refused.status)
+	}
+	if closed := w.ask(http.MethodPost, path, `{"token":"`+search.ViewToken+`"}`, website); closed.status != http.StatusNoContent {
+		t.Fatalf("status %d", closed.status)
+	}
+	second.hears("The search for Walter is over")
+	for {
+		envelope, closed := watching.next()
+		if closed != 0 {
+			break
+		}
+		if envelope.Type == "line.spoken" || envelope.Type == "voice.changed" {
+			t.Fatalf("%s was sent, but what people say in a real search is private", envelope.Type)
+		}
+	}
+
+	// The librarian is off the list, so the next search calls only one person.
+	if status, next := w.startSearch(nil); status != http.StatusCreated || next.SearchID == search.SearchID {
+		t.Fatalf("status %d, search %s", status, next.SearchID)
+	}
+	if number, _ := w.nextCall(); number != conductor {
+		t.Errorf("%s was called although they asked us not to", number)
+	}
+	select {
+	case form := <-w.dialed:
+		t.Errorf("%s was called as well", form.Get("To"))
+	case <-time.After(1500 * time.Millisecond):
+	}
+}
+
+// A stranger must not be able to send a neighborhood after somebody.
+func TestOnlyTheFamilyCanStartASearch(t *testing.T) {
+	w := startWorld(t, inCommunity(t))
+	w.types("CA-join", conductor, w.signUp("station", "en"))
+	for name, test := range map[string]struct {
+		change map[string]any
+		want   int
+	}{
+		"wrong passphrase": {map[string]any{"passphrase": "yellow bicycle winter"}, http.StatusForbidden},
+		"unknown person":   {map[string]any{"person": "somebody"}, http.StatusForbidden},
+		"no clothes":       {map[string]any{"wearing": " "}, http.StatusBadRequest},
+		"unknown place":    {map[string]any{"last_seen": "moon"}, http.StatusBadRequest},
+	} {
+		if status, _ := w.startSearch(test.change); status != test.want {
+			t.Errorf("%s: status %d, want %d", name, status, test.want)
+		}
+	}
+	select {
+	case <-w.dialed:
+		t.Error("a neighbor was called")
+	case <-time.After(100 * time.Millisecond):
+	}
+	if status, _ := w.startSearch(nil); status != http.StatusCreated {
+		t.Errorf("the family was refused: status %d", status)
+	}
+	if status, _ := w.startSearch(nil); status != http.StatusTooManyRequests {
+		t.Errorf("status %d after five tries, want 429", status)
+	}
+}
+
+// Practice must never disturb people who agreed to real searches only.
+func TestADrillNeverCallsTheNeighbors(t *testing.T) {
+	w := startWorld(t, inCommunity(t))
+	w.types("CA-join", conductor, w.signUp("station", "en"))
+	callIDFrom(t, w.dial("CA-1", ""))
+	select {
+	case form := <-w.dialed:
+		t.Errorf("%s was called for a drill", form.Get("To"))
+	case <-time.After(300 * time.Millisecond):
 	}
 }

@@ -38,7 +38,8 @@ func get(t *testing.T, path, requestID string, checker handler.Checker) (*httpte
 	open := func(next http.Handler) http.Handler { return next }
 	router := route.New(log, route.Handlers{
 		Health: handler.NewHealth(log, checker), Drill: &handler.Drill{}, Watch: &handler.Watch{},
-		AllowWebsite: open, LimitDrills: open, LimitReads: open,
+		Community: &handler.Community{}, Search: &handler.Search{},
+		AllowWebsite: open, LimitDrills: open, LimitReads: open, LimitSearches: open,
 	})
 
 	request := httptest.NewRequestWithContext(t.Context(), http.MethodGet, path, nil)

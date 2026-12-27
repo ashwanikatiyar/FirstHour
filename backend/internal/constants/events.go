@@ -17,6 +17,7 @@ const (
 	EventRedirectSpoken      = "redirect.spoken"
 	EventRedirectUndelivered = "redirect.undelivered"
 	EventFamilyJoined        = "family.joined"
+	EventNeighborLeft        = "neighbor.left"
 	EventSearchClosed        = "search.closed"
 )
 

@@ -32,15 +32,16 @@ import (
 
 // App is the assembled service.
 type App struct {
-	cfg    config.Config
-	log    *slog.Logger
-	engine *engine.Engine
-	stage  *simulation.Stage
-	drills *service.DrillService
-	story  *service.Timeline
-	voice  *Voice       // nil when no phone account is set up
-	db     *postgres.DB // nil when nothing is kept
-	router http.Handler
+	cfg      config.Config
+	log      *slog.Logger
+	engine   *engine.Engine
+	stage    *simulation.Stage
+	drills   *service.DrillService
+	story    *service.Timeline
+	searches *service.SearchService // nil without a community
+	voice    *Voice                 // nil when no phone account is set up
+	db       *postgres.DB           // nil when nothing is kept
+	router   http.Handler
 }
 
 // Option changes how the service is assembled.
@@ -77,28 +78,31 @@ func New(cfg config.Config, log *slog.Logger, changes ...Option) (*App, error) {
 		OpenFor: constants.DrillOpenFor, KeepFor: constants.DrillKeepFor, Most: constants.DrillMost,
 	})
 
-	enrollment, err := app.openCommunity(store)
+	community, err := app.openCommunity(store)
 	if err != nil {
 		return nil, err
 	}
 	tokens := signer.New() // drills live in memory, so their tokens may end with the process too
 	handlers := route.Handlers{
-		Health:       handler.NewHealth(log, checkers...),
-		Drill:        handler.NewDrill(log, app.drills, tokens, nil, ""),
-		Community:    handler.NewCommunity(log, nil, response.Consent{}, ""),
-		Watch:        handler.NewWatch(log, timeline, tokens, []string{cfg.HTTP.WebsiteURL}),
-		AllowWebsite: middleware.AllowOrigin(cfg.HTTP.WebsiteURL),
-		LimitDrills:  middleware.Limit(ratelimit.New(constants.DrillsPerVisitor, constants.VisitorPeriod), cfg.HTTP.Proxies),
-		LimitReads:   middleware.Limit(ratelimit.New(constants.ReadsPerVisitor, constants.VisitorPeriod), cfg.HTTP.Proxies),
+		Health:        handler.NewHealth(log, checkers...),
+		Drill:         handler.NewDrill(log, app.drills, tokens, nil, ""),
+		Community:     handler.NewCommunity(log, nil, response.Consent{}, ""),
+		Search:        handler.NewSearch(log, nil, tokens),
+		Watch:         handler.NewWatch(log, timeline, tokens, []string{cfg.HTTP.WebsiteURL}),
+		AllowWebsite:  middleware.AllowOrigin(cfg.HTTP.WebsiteURL),
+		LimitDrills:   middleware.Limit(ratelimit.New(constants.DrillsPerVisitor, constants.VisitorPeriod), cfg.HTTP.Proxies),
+		LimitSearches: middleware.Limit(ratelimit.New(constants.SearchesPerVisitor, constants.VisitorPeriod), cfg.HTTP.Proxies),
+		LimitReads:    middleware.Limit(ratelimit.New(constants.ReadsPerVisitor, constants.VisitorPeriod), cfg.HTTP.Proxies),
 	}
 	if cfg.Twilio.Enabled() {
-		var signUps handler.SignUps
-		if enrollment != nil {
-			signUps = enrollment
-			consent := response.Consent{Version: prompt.ConsentVersion, Text: prompt.Consent(enrollment.Community().Name)}
-			handlers.Community = handler.NewCommunity(log, enrollment, consent, cfg.Twilio.From.E164())
+		app.voice = NewVoice(cfg, log, app.engine, store, usage, app.drills, tokens, community, chosen.twilioAPI)
+		if community != nil {
+			about := community.enrollment.Community()
+			consent := response.Consent{Version: prompt.ConsentVersion, Text: prompt.Consent(about.Name)}
+			app.searches = service.NewSearchService(log, about, store, community.neighbors, app.voice.calls, app.engine.Events())
+			handlers.Community = handler.NewCommunity(log, community.enrollment, consent, cfg.Twilio.From.E164())
+			handlers.Search = handler.NewSearch(log, app.searches, tokens)
 		}
-		app.voice = NewVoice(cfg, log, app.engine, store, usage, app.drills, tokens, signUps, chosen.twilioAPI)
 		handlers.Drill = handler.NewDrill(log, app.drills, tokens, app.voice.budget, cfg.Twilio.From.E164())
 		handlers.Twilio = app.voice.Handler()
 		handlers.TwilioOnly = middleware.TwilioOnly(log, cfg.HTTP.PublicURL, twilio.NewVerifier(cfg.Twilio.AuthToken.Reveal()))
@@ -141,6 +145,9 @@ func (a *App) serve(ctx context.Context, listener net.Listener) error {
 	cleanCtx, stopCleaning := context.WithCancel(context.WithoutCancel(ctx))
 	defer stopCleaning()
 	go a.drills.Clean(cleanCtx)
+	if a.searches != nil {
+		go a.searches.Clean(cleanCtx)
+	}
 	if a.voice != nil {
 		defer a.voice.Close()
 	}

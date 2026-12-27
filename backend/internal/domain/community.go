@@ -66,6 +66,39 @@ type Callee struct {
 	Position *Point
 }
 
+// SearchRequest is what a family enters to start a search.
+type SearchRequest struct {
+	Profile    ProfileID
+	Passphrase string
+	LastSeen   LandmarkID
+	Ago        time.Duration
+	// Wearing describes today's clothes, such as "a blue cardigan".
+	Wearing string
+}
+
+// Wearing adds today's clothes to the description, in every language. The clothes
+// themselves stay as the family wrote them.
+func (s Subject) Wearing(clothes string) Subject {
+	translations := make(map[Language]Subject, len(s.Translations))
+	for language, translated := range s.Translations {
+		translated.Appearance += ", " + clothes
+		translations[language] = translated
+	}
+	s.Appearance += " and " + clothes
+	s.Translations = translations
+	return s
+}
+
+// PlacesFor returns the community's places, with those marked that a person often
+// goes to.
+func (c Community) PlacesFor(profile Profile) []Landmark {
+	places := slices.Clone(c.Places)
+	for i := range places {
+		places[i].Usual = slices.Contains(profile.Usual, places[i].ID)
+	}
+	return places
+}
+
 // Place returns one of the community's places.
 func (c Community) Place(id LandmarkID) (Landmark, bool) {
 	for _, place := range c.Places {

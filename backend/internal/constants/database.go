@@ -9,4 +9,5 @@ const (
 	JournalTimeout         = 10 * time.Second
 	JournalCleanEvery      = 6 * time.Hour
 	JournalKeepDrills      = 24 * time.Hour
+	JournalKeepSearches    = 30 * 24 * time.Hour
 )

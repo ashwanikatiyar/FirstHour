@@ -22,7 +22,7 @@ import (
 
 // CallAnswerer connects an incoming call to a search.
 type CallAnswerer interface {
-	Answer(ctx context.Context, providerID string, from domain.PhoneNumber) error
+	Answer(ctx context.Context, providerID string, from domain.PhoneNumber) (domain.Call, error)
 	Choose(ctx context.Context, providerID, code string) (domain.Call, error)
 }
 
@@ -105,8 +105,13 @@ func (h *Twilio) Inbound(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	from, _ := domain.ParsePhoneNumber(webhook.From) // empty if the number is hidden
-	if err := h.calls.Answer(r.Context(), webhook.CallSID, from); err != nil {
+	call, err := h.calls.Answer(r.Context(), webhook.CallSID, from)
+	if err != nil {
 		h.turnAway(w, r, err)
+		return
+	}
+	if call.SearchID != "" { // a neighbor calls back during a real search
+		h.instruct(w, r, h.settings.Agent.Connect(string(call.ID)))
 		return
 	}
 	h.instruct(w, r, twiml.AskForCode(h.settings.Words.AskCode, h.codeURL(1)))

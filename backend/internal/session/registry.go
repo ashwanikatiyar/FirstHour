@@ -48,13 +48,31 @@ func (r *Registry) add(session *Session) bool {
 	return true
 }
 
-// Handle gives a redirect to the call it is meant for. If that call is over,
-// it says so, and the search can send someone else.
+// Handle passes on what the calls of a search must hear about.
 func (r *Registry) Handle(ctx context.Context, e event.Event) error {
-	ordered, ok := e.Payload.(event.RedirectOrdered)
-	if !ok {
-		return nil
+	switch payload := e.Payload.(type) {
+	case event.RedirectOrdered:
+		return r.deliver(ctx, e.SearchID, payload)
+	case event.SearchClosed:
+		r.end(e.SearchID)
 	}
+	return nil
+}
+
+// end tells every caller of a search that it is over.
+func (r *Registry) end(id domain.SearchID) {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	for _, session := range r.sessions {
+		if session.SearchID() == id {
+			_ = session.End() // fails only if the call is over already
+		}
+	}
+}
+
+// deliver gives a redirect to the call it is meant for. If that call is over, it
+// says so, and the search can send someone else.
+func (r *Registry) deliver(ctx context.Context, searchID domain.SearchID, ordered event.RedirectOrdered) error {
 	r.mu.RLock()
 	session := r.sessions[ordered.Redirect.CallID]
 	r.mu.RUnlock()
@@ -62,7 +80,7 @@ func (r *Registry) Handle(ctx context.Context, e event.Event) error {
 	if session != nil && session.Deliver(ordered.Redirect) == nil {
 		return nil
 	}
-	return r.events.Publish(ctx, e.SearchID, event.RedirectUndelivered{
+	return r.events.Publish(ctx, searchID, event.RedirectUndelivered{
 		Redirect: ordered.Redirect, Reason: event.UndeliveredCallEnded,
 	})
 }
