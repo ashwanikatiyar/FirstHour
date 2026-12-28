@@ -133,6 +133,18 @@ func (s *Store) Call(_ context.Context, id domain.CallID) (domain.Call, error) {
 	return call, nil
 }
 
+// HasCall reports whether somebody already has a call in a search.
+func (s *Store) HasCall(_ context.Context, id domain.SearchID, witness domain.WitnessID) (bool, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	for _, call := range s.calls {
+		if call.SearchID == id && call.Witness == witness {
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
 // CallByProvider returns the call the phone company knows by this name.
 func (s *Store) CallByProvider(_ context.Context, providerID string) (domain.Call, bool, error) {
 	s.mu.RLock()

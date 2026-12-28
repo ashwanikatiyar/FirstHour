@@ -3,10 +3,12 @@
 package signer
 
 import (
+	"crypto/hkdf"
 	"crypto/hmac"
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/base64"
+	"fmt"
 	"strconv"
 	"strings"
 	"time"
@@ -15,6 +17,8 @@ import (
 const (
 	keyBytes  = 32
 	separator = "."
+	// purpose keeps this key apart from others made from the same secret.
+	purpose = "firsthour tokens v1"
 	// aliasPrefix keeps an alias from ever being valid as a signature.
 	aliasPrefix = "alias\x00"
 )
@@ -28,6 +32,16 @@ func New() *Signer {
 	key := make([]byte, keyBytes)
 	_, _ = rand.Read(key) // crypto/rand.Read never returns an error
 	return &Signer{key: key}
+}
+
+// From returns a signer whose tokens still work after a restart, as long as the
+// secret stays the same.
+func From(secret string) (*Signer, error) {
+	key, err := hkdf.Key(sha256.New, []byte(secret), nil, purpose, keyBytes)
+	if err != nil {
+		return nil, fmt.Errorf("derive key: %w", err)
+	}
+	return &Signer{key: key}, nil
 }
 
 // Sign returns a token for subject, which must not contain a dot.

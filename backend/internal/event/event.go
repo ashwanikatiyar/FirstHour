@@ -65,6 +65,8 @@ type Bus interface {
 	// Subscribe starts receiving the given types, or every type if none is
 	// given. The name identifies the subscriber in logs.
 	Subscribe(name string, types ...Type) Subscription
+	// Resume continues the numbering of a search that another server began.
+	Resume(searchID domain.SearchID, last int64)
 }
 
 // Speaker is who is talking on a call.
@@ -99,6 +101,8 @@ type (
 	SearchStarted struct {
 		Search domain.Search
 		Cast   domain.Cast // set for drills
+		// Resumed is true if a server goes on with it after a restart.
+		Resumed bool
 	}
 
 	// VoiceChanged says who is talking on a call. Drills only.

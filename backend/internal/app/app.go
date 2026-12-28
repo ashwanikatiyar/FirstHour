@@ -47,14 +47,21 @@ type App struct {
 // Option changes how the service is assembled.
 type Option func(*options)
 
-type options struct{ twilioAPI string }
+type options struct {
+	twilioAPI   string
+	recallAfter time.Duration
+}
 
 // WithTwilioAPI replaces the address of Twilio's API, for tests.
 func WithTwilioAPI(address string) Option { return func(o *options) { o.twilioAPI = address } }
 
+// WithRecallAfter replaces how long to wait before neighbors are called back after
+// a restart, for tests.
+func WithRecallAfter(wait time.Duration) Option { return func(o *options) { o.recallAfter = wait } }
+
 // New connects every part of the service.
 func New(cfg config.Config, log *slog.Logger, changes ...Option) (*App, error) {
-	chosen := options{twilioAPI: constants.TwilioAPIURL}
+	chosen := options{twilioAPI: constants.TwilioAPIURL, recallAfter: constants.SearchRecallAfter}
 	for _, change := range changes {
 		change(&chosen)
 	}
@@ -83,6 +90,11 @@ func New(cfg config.Config, log *slog.Logger, changes ...Option) (*App, error) {
 		return nil, err
 	}
 	tokens := signer.New() // drills live in memory, so their tokens may end with the process too
+	if community != nil {
+		if tokens, err = signer.From(cfg.Community.PhoneKey.Reveal()); err != nil {
+			return nil, err
+		}
+	}
 	visitors := middleware.Visitors{Header: cfg.HTTP.ClientIPHeader, Proxies: cfg.HTTP.Proxies}
 	handlers := route.Handlers{
 		Health:        handler.NewHealth(log, checkers...),
@@ -100,7 +112,11 @@ func New(cfg config.Config, log *slog.Logger, changes ...Option) (*App, error) {
 		if community != nil {
 			about := community.enrollment.Community()
 			consent := response.Consent{Version: prompt.ConsentVersion, Text: prompt.Consent(about.Name)}
-			app.searches = service.NewSearchService(log, about, store, community.neighbors, app.voice.calls, app.engine.Events())
+			var archive service.SearchArchive // stays nil without a database
+			if app.db != nil {
+				archive = app.db
+			}
+			app.searches = service.NewSearchService(log, about, store, community.neighbors, app.voice.calls, app.engine.Events(), archive, chosen.recallAfter)
 			handlers.Community = handler.NewCommunity(log, community.enrollment, consent, cfg.Twilio.From.E164())
 			handlers.Search = handler.NewSearch(log, app.searches, tokens)
 		}
@@ -147,6 +163,9 @@ func (a *App) serve(ctx context.Context, listener net.Listener) error {
 	defer stopCleaning()
 	go a.drills.Clean(cleanCtx)
 	if a.searches != nil {
+		if err := a.searches.Restore(cleanCtx); err != nil { // Clean tries again
+			a.log.ErrorContext(ctx, "could not go on with open searches yet", slog.Any(constants.LogKeyError, err))
+		}
 		go a.searches.Clean(cleanCtx)
 	}
 	if a.voice != nil {

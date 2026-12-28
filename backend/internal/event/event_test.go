@@ -51,6 +51,18 @@ func TestEverySubscriberSeesTheSameOrderWithoutGaps(t *testing.T) {
 	}
 }
 
+func TestResumeContinuesTheNumbersOfAnotherServer(t *testing.T) {
+	bus := newBus(io.Discard, 10)
+	defer bus.Close()
+	all := bus.Subscribe("all")
+	bus.Resume("srch_1", 41)
+	bus.Resume("srch_1", 7) // numbers never go back
+	publish(t, bus, "srch_1", event.CallStarted{})
+	if got := <-all.Events(); got.Sequence != 42 {
+		t.Errorf("sequence = %d, want 42", got.Sequence)
+	}
+}
+
 func TestSequencesAreSeparatePerSearch(t *testing.T) {
 	bus := newBus(io.Discard, 10)
 	defer bus.Close()

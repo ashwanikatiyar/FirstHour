@@ -54,9 +54,11 @@ const (
 	WatchPingEvery    = 25 * time.Second // keeps proxies from closing a quiet socket
 	WatchMaxBytes     = 4 << 10
 
-	// WatchEnded and WatchRefused are the codes a socket closes with.
-	WatchEnded   = 4000
-	WatchRefused = 4001
+	// Codes a live socket closes with. After WatchInterrupted a viewer should
+	// connect again.
+	WatchEnded       = 4000
+	WatchRefused     = 4001
+	WatchInterrupted = 4002
 )
 
 // Limits on placing calls.
@@ -83,7 +85,13 @@ const (
 	SearchLongest    = 12 * time.Hour   // before it closes by itself
 	SearchKeepClosed = 10 * time.Minute // longer than its last calls can take
 	SearchCleanEvery = time.Minute
-	WearingLongest   = 80 // characters, because every neighbor hears them
+	// SearchRecallAfter is longer than a hosting company keeps the last server
+	// running next to the new one.
+	SearchRecallAfter    = 2 * time.Minute
+	SearchRestoreTimeout = 15 * time.Second
+	// SearchSequenceGap leaves numbers free for what the last server still writes.
+	SearchSequenceGap = 1000
+	WearingLongest    = 80 // characters, because every neighbor hears them
 )
 
 // Codes that callers enter on their phone. Drills and sign-ups use different

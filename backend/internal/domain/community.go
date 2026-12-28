@@ -76,6 +76,18 @@ type SearchRequest struct {
 	Wearing string
 }
 
+// OpenSearch is what was kept of a search that a server did not finish.
+type OpenSearch struct {
+	ID          SearchID
+	Profile     ProfileID
+	Wearing     string
+	LastTrusted Observation
+	StartedAt   time.Time
+	Found       bool
+	// LastSequence numbers the last event that was kept.
+	LastSequence int64
+}
+
 // Wearing adds today's clothes to the description, in every language. The clothes
 // themselves stay as the family wrote them.
 func (s Subject) Wearing(clothes string) Subject {

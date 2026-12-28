@@ -74,6 +74,13 @@ func (b *MemoryBus) Publish(ctx context.Context, searchID domain.SearchID, paylo
 	return nil
 }
 
+// Resume continues the numbering of a search that another server began.
+func (b *MemoryBus) Resume(searchID domain.SearchID, last int64) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.sequences[searchID] = max(b.sequences[searchID], last)
+}
+
 // Subscribe starts receiving events published from now on.
 func (b *MemoryBus) Subscribe(name string, types ...Type) Subscription {
 	subscription := &memorySubscription{

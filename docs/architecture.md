@@ -209,7 +209,7 @@ The map and the database never sit on this path. The state of a live search is k
 | --- | --- |
 | Relay connection drops | Twilio connects again within seconds and the same conversation goes on. Sentences that are sent twice count once. If it does not come back, the call ends |
 | AI is slow or down | After a timeout, the agent asks one fixed question and keeps the call going |
-| Server restarts | Live calls end properly, and minutes, records and neighbors are kept. A search that was running is lost and must be started again; restoring it is not built |
+| Server restarts | Live calls end with a goodbye, and minutes, records and neighbors are kept. With a database, a search for a real person goes on: the family's page connects again by itself, and after two minutes the neighbors are called back. That happens once per search, so a server that keeps crashing does not keep calling, and nobody is called who is on the phone already. Reports that nobody had confirmed are lost. A drill ends with the server |
 | Caller goes silent | The session runs its own timer, asks once if they are there, then ends politely |
 
 ## API and message contracts
@@ -273,7 +273,7 @@ Postgres holds six tables, and a search is the parent of everything that happens
 | Table | Holds | Key fields |
 | --- | --- | --- |
 | `neighbors` | People who opted in | encrypted phone, phone lookup hash, language, closest known place, consent time and text version |
-| `searches` | One search or drill | description, last seen point and time, is drill |
+| `searches` | One search or drill | description, clothes, last seen point and time, is drill, found, when it closed, when neighbors were called back |
 | `calls` | One phone call in a search | search, start and end |
 | `sightings` | One reported sighting | search, call, point, seen at, direction, clothing match, score, status |
 | `search_events` | Append-only timeline used by the map and replay | search, sequence, type, payload |
@@ -333,7 +333,7 @@ The worst misuse is someone pretending a person is missing in order to find them
 | Somebody signs up another person’s phone | The website never asks for a number. Joining needs a call from that phone, with a code |
 | Somebody guesses a passphrase | Five tries in ten minutes per visitor, and a slow hash |
 | Stolen database | Phone numbers encrypted, with a separate keyed hash for lookup |
-| Open map link | View tokens are signed, expire, and cover one search only |
+| Open map link | View tokens are signed, expire, and cover one search only. With a community the signing key comes from `PHONE_KEY`, so links outlive a restart |
 
 ### Rules the agent always follows
 
@@ -369,7 +369,7 @@ The frontend is a small Next.js and TypeScript app with five pages, layered the 
 | Shared | `src/config`, `src/constants`, `src/lib` | Settings, fixed values, logger, error handling, map adapter | Import a feature |
 
 - **Walter’s street:** the start page draws a small endless neighborhood on a canvas (`src/lib/street`). What happens is plain code that can be tested without drawing (`step.ts`), and drawing only reads it. It stops while it cannot be seen, stands still for people who prefer less motion, and has a pause button. Everything it shows is also said in words.
-- **State:** server data goes through TanStack Query. Live events go through one reducer, which reloads the search if a sequence number is missed.
+- **State:** server data goes through TanStack Query. Live events go through one reducer, which reloads the search if a sequence number is missed. A server that goes on with a search after a restart starts at a higher number and says so.
 - **Drills:** what is said in a drill is sent live as `line.spoken` to whoever holds the view token. It is kept in memory until the drill is deleted, after 30 minutes, and is never stored or logged.
 - **View token:** it travels in the first socket message and in the part of the page address after the #, so it reaches no server log.
 - **Map:** MapLibre with [OpenFreeMap](https://openfreemap.org) tiles, which needs no key and includes 3D buildings. It sits behind an adapter so it can be replaced.

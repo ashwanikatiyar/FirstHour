@@ -14,6 +14,7 @@ import (
 	"github.com/ashwanikatiyar/FirstHour/backend/internal/dto/live"
 	"github.com/ashwanikatiyar/FirstHour/backend/internal/event"
 	"github.com/ashwanikatiyar/FirstHour/backend/internal/mapper"
+	"github.com/ashwanikatiyar/FirstHour/backend/internal/service"
 	"github.com/ashwanikatiyar/FirstHour/backend/internal/shared/socket"
 )
 
@@ -71,6 +72,8 @@ func (h *Watch) Serve(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case !found || err == nil:
 		_ = connection.CloseWith(constants.WatchEnded, "This drill has ended.")
+	case errors.Is(err, service.ErrInterrupted):
+		_ = connection.CloseWith(constants.WatchInterrupted, "The server restarts. Please connect again.")
 	case ctx.Err() == nil:
 		h.log.WarnContext(ctx, "a live socket failed", slog.Any(constants.LogKeyError, err))
 	}

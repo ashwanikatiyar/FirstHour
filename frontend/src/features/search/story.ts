@@ -26,6 +26,9 @@ export function describe(state: SearchState, event: EventDto): Told | undefined 
   const subject = state.subject?.name ?? "The missing person";
   switch (event.type) {
     case "search.started":
+      if (event.payload.resumed) {
+        return plain(state.found ? "The connection is back." : `The search for ${subject} goes on after an interruption that cut off every call.`);
+      }
       return plain(`${subject} is missing. Last seen at ${event.payload.last_seen.name}.`);
     case "searcher.available":
       return plain(`${nameOf(state, event.payload.call_id)} is out looking.`);

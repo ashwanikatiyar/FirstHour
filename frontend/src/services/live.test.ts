@@ -66,6 +66,19 @@ it("continues after a lost connection without repeating anything", () => {
   expect(states.at(-1)).toBe("live");
 });
 
+it("goes on after the server has restarted, although numbers are missing", () => {
+  socket(0).event(1);
+  socket(0).onclose?.({ code: 4002 });
+  vi.advanceTimersByTime(500);
+  socket(1).onopen?.();
+  const place = { name: "the park gate", point: { lat: 1, lng: 2 } };
+  const payload = { name: "Walter", appearance: "", is_drill: false, last_seen: place, last_seen_at: "2027-01-10T18:00:00Z", landmarks: [], resumed: true };
+  socket(1).onmessage?.({ data: JSON.stringify({ version: 1, sequence: 1002, type: "search.started", occurred_at: "2027-01-10T18:00:00Z", payload }) });
+  socket(1).event(1003);
+  expect(seen).toEqual([1, 1002, 1003]);
+  expect(states.at(-1)).toBe("live");
+});
+
 it("asks again when an event is missing", () => {
   socket(0).event(1);
   socket(0).event(3);

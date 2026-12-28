@@ -46,7 +46,7 @@ type world struct {
 	dialed  chan url.Values // calls the server asked Twilio to place
 }
 
-func startWorld(t *testing.T, settings map[string]string) *world {
+func startWorld(t *testing.T, settings map[string]string, more ...Option) *world {
 	t.Helper()
 	w := &world{t: t, dialed: make(chan url.Values, 10)}
 	api := httptest.NewServer(http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
@@ -76,7 +76,7 @@ func startWorld(t *testing.T, settings map[string]string) *world {
 	if err != nil {
 		t.Fatal(err)
 	}
-	service, err := New(cfg, slog.New(slog.NewTextHandler(io.Discard, nil)), WithTwilioAPI(api.URL))
+	service, err := New(cfg, slog.New(slog.NewTextHandler(io.Discard, nil)), append(more, WithTwilioAPI(api.URL))...)
 	if err != nil {
 		t.Fatal(err)
 	}

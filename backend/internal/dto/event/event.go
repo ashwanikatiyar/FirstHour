@@ -31,6 +31,9 @@ type (
 		LastSeen   Place      `json:"last_seen"`
 		LastSeenAt time.Time  `json:"last_seen_at"`
 		Landmarks  []Landmark `json:"landmarks"`
+		// Found and Resumed are set only if a server goes on after a restart.
+		Found   bool `json:"found,omitempty"`
+		Resumed bool `json:"resumed,omitempty"`
 	}
 
 	// Place is a named point.

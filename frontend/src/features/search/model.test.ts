@@ -91,6 +91,22 @@ describe("events outside the recording", () => {
     expect(state.calls[0]).toMatchObject({ searching: true, position: { lat: 1, lng: 2 } });
   });
 
+  it("hangs up lost calls when a search goes on after a restart", () => {
+    const place = { name: "the park gate", point: { lat: 1, lng: 2 } };
+    const started = { name: "Walter", appearance: "", is_drill: false, last_seen: place, last_seen_at: "2027-01-10T18:00:00Z", landmarks: [] };
+    const state = [
+      event({ type: "search.started", payload: started }),
+      event({ type: "call.started", payload: { call_id: "a", simulated: false } }),
+      event({ type: "searcher.available", payload: { call_id: "a", position: { lat: 1, lng: 2 } } }),
+      event({ type: "search.started", payload: { ...started, resumed: true } }),
+    ].reduce(reduce, emptySearch);
+    expect(state.calls).toMatchObject([{ ended: true, searching: false }]);
+    expect(state.found).toBe(false);
+    expect(state.story.at(-1)?.text).toMatch(/goes on after an interruption/);
+    const later = reduce(emptySearch, event({ type: "search.started", payload: { ...started, resumed: true, found: true } }));
+    expect(later.found).toBe(true);
+  });
+
   it("takes back a report when nobody was there", () => {
     const daniel = callOf("Daniel");
     const before = until((e) => e.type === "redirect.spoken" && e.payload.call_id === daniel && e.payload.news === "check");

@@ -15,7 +15,7 @@ export const REQUEST_TIMEOUT_MS = 90_000;
 /** When to explain that the server is waking up. */
 export const SLOW_REQUEST_MS = 4_000;
 
-/** Codes the server closes a live socket with. */
+/** Codes the server closes a live socket with. After any other, the page connects again. */
 export const CLOSE_CODES = { ended: 4000, refused: 4001 } as const;
 
 export const RECONNECT_DELAYS_MS = [500, 1_000, 2_000, 5_000, 10_000] as const;

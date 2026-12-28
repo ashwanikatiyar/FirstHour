@@ -28,7 +28,9 @@ func EventToDTO(e event.Event) (dto.Envelope, error) {
 func payloadToDTO(payload event.Payload) (any, error) {
 	switch p := payload.(type) {
 	case event.SearchStarted:
-		return searchToDTO(p.Search), nil
+		started := searchToDTO(p.Search)
+		started.Found, started.Resumed = p.Search.Found, p.Resumed
+		return started, nil
 	case event.VoiceChanged:
 		return dto.Voice{CallID: string(p.CallID), Speaker: string(p.Speaker)}, nil
 	case event.LineSpoken:

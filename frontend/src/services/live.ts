@@ -38,7 +38,9 @@ export function watchSearch({ searchId, token, onEvent, onConnection }: Watch): 
         return;
       }
       if (event.sequence <= last) return;
-      if (event.sequence !== last + 1) {
+      // A restarted server leaves a gap before it says that the search goes on.
+      const resumed = event.type === "search.started" && event.payload.resumed;
+      if (event.sequence !== last + 1 && !resumed) {
         reconnect(current);
         return;
       }

@@ -8,6 +8,24 @@ import (
 	"github.com/ashwanikatiyar/FirstHour/backend/internal/shared/signer"
 )
 
+func TestTokensFromTheSameSecretOutliveTheServer(t *testing.T) {
+	now := time.Now()
+	from := func(secret string) *signer.Signer {
+		s, err := signer.From(secret)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return s
+	}
+	token := from("one").Sign("srch_1", now.Add(time.Minute))
+	if !from("one").Verify(token, "srch_1", now) {
+		t.Error("a token stopped working after a restart")
+	}
+	if from("two").Verify(token, "srch_1", now) {
+		t.Error("a token works with another secret")
+	}
+}
+
 func TestTokensProveOneSubjectForALimitedTime(t *testing.T) {
 	s, now := signer.New(), time.Now()
 	token := s.Sign("srch_1", now.Add(time.Minute))

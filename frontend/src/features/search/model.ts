@@ -110,6 +110,9 @@ function apply(state: SearchState, event: EventDto): SearchState {
         ...state,
         subject: { name: p.name, appearance: p.appearance, lastSeen: p.last_seen },
         landmarks: p.landmarks.map(({ name, point }) => ({ name, point })),
+        found: state.found || p.found === true,
+        // Calls do not survive a restart of the server.
+        calls: state.calls.map(hangUp),
       };
     }
     case "call.started": {
@@ -122,7 +125,7 @@ function apply(state: SearchState, event: EventDto): SearchState {
       }));
     }
     case "call.ended":
-      return withCall(state, event.payload.call_id, (call) => ({ ...call, ended: true, searching: false, speaker: "nobody" }));
+      return withCall(state, event.payload.call_id, hangUp);
     case "voice.changed":
       return withCall(state, event.payload.call_id, (call) => ({ ...call, speaker: event.payload.speaker }));
     case "line.spoken": {
@@ -167,6 +170,8 @@ function apply(state: SearchState, event: EventDto): SearchState {
       return state;
   }
 }
+
+const hangUp = (call: Call): Call => ({ ...call, ended: true, searching: false, speaker: "nobody" });
 
 /** Changes one call. Events can arrive before the call is introduced. */
 function withCall(state: SearchState, id: string, change: (call: Call) => Call): SearchState {

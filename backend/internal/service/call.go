@@ -21,6 +21,8 @@ type CallStore interface {
 	DeleteCall(ctx context.Context, id domain.CallID) error
 	Call(ctx context.Context, id domain.CallID) (domain.Call, error)
 	CallByProvider(ctx context.Context, providerID string) (domain.Call, bool, error)
+	// HasCall reports whether somebody already has a call in a search.
+	HasCall(ctx context.Context, id domain.SearchID, witness domain.WitnessID) (bool, error)
 	RealSearches(ctx context.Context) ([]domain.Search, error)
 }
 
@@ -232,8 +234,9 @@ func (s *CallService) CallPeople(ctx context.Context, searchID domain.SearchID, 
 	s.dialing.Go(func() { s.callInTurn(context.WithoutCancel(ctx), searchID, people) })
 }
 
-// callInTurn stops as soon as the person is found or the search is over. One
-// number that fails does not stop the others.
+// callInTurn stops as soon as the person is found or the search is over. Nobody
+// is called who is on the phone already, and one number that fails does not stop
+// the others.
 func (s *CallService) callInTurn(ctx context.Context, searchID domain.SearchID, people []domain.Callee) {
 	for i, person := range people {
 		pause := time.Duration(0)
@@ -247,6 +250,9 @@ func (s *CallService) callInTurn(ctx context.Context, searchID domain.SearchID, 
 		}
 		if search, err := s.store.Search(ctx, searchID); err != nil || search.Found || !search.ClosedAt.IsZero() {
 			return
+		}
+		if busy, err := s.store.HasCall(ctx, searchID, s.witness(person.Phone)); err == nil && busy {
+			continue
 		}
 		if err := s.dial(ctx, searchID, person); err != nil {
 			s.log.ErrorContext(ctx, "could not call a neighbor", slog.Any("number", person.Phone), slog.Any(constants.LogKeyError, err))

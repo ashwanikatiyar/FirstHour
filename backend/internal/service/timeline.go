@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"errors"
 	"sync"
 	"time"
 
@@ -23,6 +24,8 @@ type story struct {
 	events []event.Event
 	more   chan struct{} // closed and replaced whenever an event arrives
 	over   bool          // no more events will come
+	cut    bool          // the server stops, but the search goes on elsewhere
+	drill  bool
 }
 
 // NewTimeline returns an empty timeline.
@@ -37,10 +40,11 @@ func (t *Timeline) Handle(_ context.Context, e event.Event) error {
 	defer t.mu.Unlock()
 	current := t.stories[e.SearchID]
 	if current == nil {
-		if e.Payload.EventType() != event.TypeSearchStarted {
+		started, first := e.Payload.(event.SearchStarted)
+		if !first {
 			return nil // a late event of a search that is closed
 		}
-		current = &story{more: make(chan struct{})}
+		current = &story{more: make(chan struct{}), drill: started.Search.IsDrill}
 		t.stories[e.SearchID] = current
 		close(t.started)
 		t.started = make(chan struct{})
@@ -55,12 +59,16 @@ func (t *Timeline) Handle(_ context.Context, e event.Event) error {
 	return nil
 }
 
-// Close ends every search for its viewers.
+// ErrInterrupted means the server stops while a search goes on, so the viewer
+// should connect again.
+var ErrInterrupted = errors.New("the server is stopping")
+
+// Close lets go of every viewer. A drill ends with the server.
 func (t *Timeline) Close() {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	for id, current := range t.stories {
-		current.over = true
+		current.over, current.cut = true, !current.drill
 		close(current.more)
 		current.more = make(chan struct{})
 		delete(t.stories, id)
@@ -69,7 +77,8 @@ func (t *Timeline) Close() {
 
 // Follow passes each event after the given sequence number to show, and waits
 // for new ones. It returns nil when the search closes, false if there is no such
-// search, and otherwise the error of show or ctx.
+// search, ErrInterrupted if the server stops, and otherwise the error of show or
+// ctx.
 func (t *Timeline) Follow(ctx context.Context, id domain.SearchID, after int64, show func(event.Event) error) (found bool, err error) {
 	current := t.find(ctx, id)
 	if current == nil {
@@ -77,7 +86,7 @@ func (t *Timeline) Follow(ctx context.Context, id domain.SearchID, after int64, 
 	}
 	for next := 0; ; {
 		t.mu.Lock()
-		events, more, over := current.events[next:], current.more, current.over
+		events, more, over, cut := current.events[next:], current.more, current.over, current.cut
 		t.mu.Unlock()
 		for _, e := range events {
 			next++
@@ -87,6 +96,9 @@ func (t *Timeline) Follow(ctx context.Context, id domain.SearchID, after int64, 
 			if err := show(e); err != nil {
 				return true, err
 			}
+		}
+		if cut {
+			return true, ErrInterrupted
 		}
 		if over {
 			return true, nil

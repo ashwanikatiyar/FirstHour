@@ -46,6 +46,8 @@ type Search struct {
 	StartedAt time.Time
 	// Profile is who the search is for. It is empty for a drill.
 	Profile ProfileID
+	// Wearing is what the family wrote about the clothes. Subject includes it.
+	Wearing string
 	// Found is true once two people have seen the person at the same place.
 	Found bool
 	// ClosedAt is zero while the search goes on.

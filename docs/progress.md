@@ -2,6 +2,18 @@
 
 Newest first. Dates are in 2026 unless shown.
 
+## Push 6: a living street, and searches that survive
+
+- [x] Walter's street moves behind the start page, reacts to clicks and can be paused
+- [x] A search for a real person goes on after the server restarts, and the neighbors are
+      called back once
+
+What works: a test stops the real server during a search, starts another on the same
+database, and sees the page connect again, the neighbors called back in order, and nobody
+called a third time.
+
+Left for later: one server looks after one community.
+
 ## Push 5: ready to go online
 
 - [x] A call survives a lost connection, and one the server has forgotten ends with an
@@ -35,8 +47,8 @@ and the AI model.
 What is not proven yet: all of it on a real phone. The Spanish and Hindi sentences should
 be read by a native speaker before anybody is called with them.
 
-Left for later: a real search does not survive a server restart, and one server looks
-after one community.
+Left for later: a real search does not survive a server restart (done in push 6), and one
+server looks after one community.
 
 ## Review after push 3
 

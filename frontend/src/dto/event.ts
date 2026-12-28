@@ -36,6 +36,8 @@ const payloads = {
     last_seen: place,
     last_seen_at: z.iso.datetime(),
     landmarks: z.array(place.extend({ id: z.string() })),
+    found: z.boolean().optional(),
+    resumed: z.boolean().optional(),
   }),
   "call.started": call.extend({ name: z.string().optional(), simulated: z.boolean(), position: point.optional() }),
   "call.ended": call,
