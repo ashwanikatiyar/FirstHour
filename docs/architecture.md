@@ -403,9 +403,9 @@ Everything except the judging period fits inside free plans.
 | Map | OpenFreeMap | Attribution required | Added automatically by MapLibre |
 | AI model | [Nebius Builder Program](https://nebiusaibuilderhackathon.devpost.com/rules) | $25 of model credit; approval takes up to 2 business days | Provider sits behind an interface, and a scripted fake covers development |
 | Phone calls | [Twilio free units after upgrading](https://www.twilio.com/docs/usage/trials) | 75 voice minutes, 30 Conversation Relay minutes, first month of a number | Simulator for daily work, real calls only for tests |
-| Phone calls | [$25 hackathon code](https://twilio.devpost.com/rules) | About 300 outbound minutes; expires January 25 | Daily minute budget and a limit per call |
+| Phone calls | [$25 hackathon code](https://twilio.devpost.com/rules) | About 270 outbound minutes after two months of the number; must be redeemed by January 25, 5 pm PT | Daily minute budget and a limit per call |
 
-**The gap:** judging runs February 4 to 16, after the $25 code expires. The number and calls must still work then, so the organizers need to say whether credit can cover it.
+**Judging, February 4 to 16:** the organizers confirmed on December 28 that a code redeemed before the deadline does not expire, and that upgrading with it needs no payment card. The credit still has to last, so at least 150 minutes stay reserved for judges.
 
 ## Testing
 
@@ -448,14 +448,12 @@ The largest risk is that a mid-call redirect feels awkward, which only real phon
 | Risk | Plan |
 | --- | --- |
 | Redirect sounds clumsy | Test it first on real phones; if it fails the go or no-go test, stop and switch to the campus gate agent, reusing the call, bus and AI code |
-| No credit during judging | Ask the organizers now; the answer decides whether this entry can meet the rules without spending |
+| Credit runs out before judging ends | Redeem the code before January 25, keep 150 minutes for judges, and let `CALL_TOTAL_MINUTES` stop calls before the credit does |
 | Free server is slow or restarts mid-demo | Reconnect support, small memory use, and a check before recording |
 | AI is too slow | Short prompts, a smaller model, and a second provider behind the same interface |
 | Too many features | Stop at the freeze date and drop from the bottom of the scope list |
 
 Still to be answered:
 
-- Can Twilio credit cover February 4 to 16?
-- Does upgrading a Twilio account with the hackathon code need a payment card?
 - Will a public MIT license suit a paid product later? It lets anyone reuse the code, including commercially.
 - Is the name FirstHour free to use? It has not been checked.
