@@ -17,7 +17,7 @@ func (m model) Understand(_ context.Context, turn session.Turn) (session.Underst
 }
 
 func score(understander session.Understander) (passed, total int) {
-	evaluation.Run(context.Background(), understander, time.Second, func(r evaluation.Result) {
+	evaluation.Run(context.Background(), understander, time.Second, 0, func(r evaluation.Result) {
 		total++
 		if len(r.Problems) == 0 {
 			passed++

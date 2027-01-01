@@ -5,6 +5,7 @@ package main
 import (
 	"context"
 	"errors"
+	"flag"
 	"fmt"
 	"os"
 	"os/signal"
@@ -25,6 +26,9 @@ func main() {
 }
 
 func run() error {
+	model := flag.String("model", "", "check this model instead of AI_MODEL")
+	pause := flag.Duration("pause", 0, "wait this long between requests, such as 12s for a free plan")
+	flag.Parse()
 	cfg, err := config.Load(os.LookupEnv)
 	if err != nil {
 		return err
@@ -32,13 +36,16 @@ func run() error {
 	if !cfg.AI.APIKey.IsSet() {
 		return errors.New("set AI_API_KEY and AI_MODEL first")
 	}
+	if *model != "" {
+		cfg.AI.Model = *model
+	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer stop()
 
 	fmt.Println("Model:", cfg.AI.Model)
 	var took []time.Duration
 	passed := 0
-	evaluation.Run(ctx, app.NewUnderstander(cfg.AI), cfg.Call.UnderstandTimeout, func(r evaluation.Result) {
+	evaluation.Run(ctx, app.NewUnderstander(cfg.AI), cfg.Call.UnderstandTimeout, *pause, func(r evaluation.Result) {
 		took = append(took, r.Took)
 		mark := "FAIL"
 		if len(r.Problems) == 0 {
@@ -49,6 +56,9 @@ func run() error {
 			fmt.Printf("               %s\n", strings.Join(r.Problems, "; "))
 		}
 	})
+	if len(took) == 0 {
+		return ctx.Err()
+	}
 	slices.Sort(took)
 	fmt.Printf("\n%d of %d understood. Middle %.2fs, slowest %.2fs. The goal is 1.5s.\n",
 		passed, len(took), took[len(took)/2].Seconds(), took[len(took)-1].Seconds())

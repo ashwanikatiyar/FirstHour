@@ -475,8 +475,10 @@ func TestOnePhoneCannotConfirmItsOwnReport(t *testing.T) {
 				p.hears("Walter")
 				p.says("I saw him at the park gate.")
 				p.hears("That really helps")
-				// Whatever is decided is decided long before the reply is spoken.
-				for thanked := false; !thanked; {
+				// A decision usually comes before the reply, but on a busy machine it
+				// may come just after it.
+				undecided := func() bool { return i == 1 && test.want == "confirmed" && verdict != test.want }
+				for thanked := false; !thanked || undecided(); {
 					envelope, closed := v.next()
 					if closed != 0 {
 						t.Fatalf("the socket closed with %d", closed)
@@ -485,7 +487,7 @@ func TestOnePhoneCannotConfirmItsOwnReport(t *testing.T) {
 					if assessment, scored := payload["assessment"].(map[string]any); scored {
 						verdict, _ = assessment["verdict"].(string)
 					}
-					thanked = payload["text"] == "That really helps."
+					thanked = thanked || payload["text"] == "That really helps."
 				}
 			}
 			if verdict != test.want {

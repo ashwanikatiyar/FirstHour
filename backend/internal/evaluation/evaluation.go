@@ -73,9 +73,13 @@ type Result struct {
 	Reply    string
 }
 
-// Run tries every case in turn and passes each result to report.
-func Run(ctx context.Context, understander session.Understander, timeout time.Duration, report func(Result)) {
-	for _, c := range Cases() {
+// Run tries every case in turn and passes each result to report. It waits for
+// pause between two cases, because free plans allow few requests a minute.
+func Run(ctx context.Context, understander session.Understander, timeout, pause time.Duration, report func(Result)) {
+	for i, c := range Cases() {
+		if i > 0 && !wait(ctx, pause) {
+			return
+		}
 		now := time.Now()
 		search := drill.Walter(now)
 		turn := session.Turn{Search: search, Text: c.Says, Language: c.Language, History: c.History, HeardAt: now}
@@ -92,6 +96,16 @@ func Run(ctx context.Context, understander session.Understander, timeout time.Du
 			result.Problems = c.compare(got, now)
 		}
 		report(result)
+	}
+}
+
+// wait returns false if ctx ends first.
+func wait(ctx context.Context, pause time.Duration) bool {
+	select {
+	case <-ctx.Done():
+		return false
+	case <-time.After(pause):
+		return true
 	}
 }
 

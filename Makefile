@@ -22,8 +22,8 @@ web-check: ## Check, test and build the website
 simulate: ## Play a practice search with simulated calls (about a minute and a half)
 	cd $(BACKEND) && go run ./cmd/simulate
 
-aicheck: ## Measure how well the AI model in .env understands callers
-	@set -a; [ ! -f .env ] || . ./.env; set +a; cd $(BACKEND) && go run ./cmd/aicheck
+aicheck: ## Measure how well the AI model understands callers (MODEL=name PAUSE=12s)
+	@set -a; [ ! -f .env ] || . ./.env; set +a; cd $(BACKEND) && go run ./cmd/aicheck $(if $(MODEL),-model $(MODEL)) $(if $(PAUSE),-pause $(PAUSE))
 
 phone-key: ## Make a new PHONE_KEY for .env
 	@cd $(BACKEND) && go run ./cmd/secrets phone-key

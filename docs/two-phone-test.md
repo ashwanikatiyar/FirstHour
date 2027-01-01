@@ -14,6 +14,10 @@ no simulation can: does a redirect in the middle of a real call sound natural?
    `AI_MODEL`, then run `make aicheck` for two or three models. Choose the fastest
    one that understands every sentence. For a model that reasons first, try
    `AI_REASONING_EFFORT=low`.
+
+   Without Nebius, Groq's free plan works too. Set
+   `AI_BASE_URL=https://api.groq.com/openai/v1`, and compare models slowly enough for its
+   limits: `make aicheck MODEL=openai/gpt-oss-20b PAUSE=12s`.
 5. **Settings.** Copy `.env.example` to `.env` and fill in the Twilio and AI parts.
    A database is optional for this test.
 
