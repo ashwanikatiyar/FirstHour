@@ -23,7 +23,12 @@ Everything here is free and needs no payment card. Do the steps in this order.
    | `DATABASE_URL` | The address from step 1 |
 
 3. If a name was taken, Render adds letters to the address. Copy the two real addresses
-   from the dashboard, correct both values and deploy again.
+   from the dashboard and correct the value that is wrong:
+   - the website's address is `WEBSITE_URL`, under **Environment** of `firsthour-api`;
+   - the server's address is `NEXT_PUBLIC_API_URL`, under **Environment** of `firsthour`.
+
+   Until `WEBSITE_URL` is right, the website says that the server cannot be reached,
+   because the server answers no other website.
 4. Open the website and choose **Watch a search**.
 
 New commits go online by themselves once CI has passed. A deploy ends live calls, so do
